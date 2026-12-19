@@ -1,0 +1,167 @@
+use std::process::ExitCode;
+
+use anyhow::{Result, bail};
+use clap::CommandFactory;
+use cmd::Operation;
+use rust_apt::cache::Upgrade;
+use rust_apt::error::AptErrors;
+
+mod cli;
+mod cmd;
+mod config;
+mod deb;
+mod download;
+mod dpkg;
+mod fs;
+mod glob;
+mod hashsum;
+mod i18n;
+mod libdot;
+mod progress;
+mod render;
+mod steps;
+mod summary;
+mod table;
+mod terminal;
+mod tui;
+mod util;
+
+use rust_apt::Cache;
+
+use crate::cli::{Commands, DotParser};
+use crate::cmd::{
+	clean, fetch, fix_broken, history, list, mark_cli_pkgs, moo, policy, report_upgradable,
+	run_update, show, update, upgrade,
+};
+use crate::config::{Config, keys};
+use crate::download::download;
+use crate::libdot::cache_with_policy;
+use crate::steps::{StepKind, StepPlan, StepTracker};
+
+fn main() -> ExitCode {
+	// CompleteEnv::complete() collects argv and queries the cwd before checking
+	// its trigger variable. Avoid that syscall/work on the normal path.
+	if std::env::var_os("COMPLETE").is_some_and(|value| !value.is_empty() && value != "0") {
+		clap_complete::CompleteEnv::with_factory(DotParser::command).complete();
+	}
+
+	let (derived, mut config) = match config::bootstrap() {
+		Ok(conf) => conf,
+		Err(err) => {
+			eprintln!("{} {err:?}", t!("log-error"));
+			return ExitCode::FAILURE;
+		},
+	};
+
+	// TODO: We should probably have a notification system
+	// to pipe messages that aren't critical back to here
+	// to display before the program exists. For example
+	// Notice: 'pkg' was not found
+	// Notice: There are 2 additional records.
+	// This can simplify some parts of the code like list/search
+
+	// For all other errors use the color defined in the config.
+	if let Err(err) = main_dot(derived, &mut config) {
+		// Guard clause in cause it is not AptErrors
+		// In this case just print it nicely
+		if let Some(apt_errors) = err.downcast_ref::<AptErrors>() {
+			for error in apt_errors.iter() {
+				if error.is_error {
+					error!("{}", error.msg.replace("E: ", ""));
+				} else {
+					warn!("{}", error.msg.replace("W: ", ""));
+				};
+			}
+		} else if format!("{err:?}") != t!("subcommand-missing") {
+			error!("{err:?}");
+		}
+		return ExitCode::FAILURE;
+	}
+	ExitCode::SUCCESS
+}
+
+#[tokio::main]
+async fn main_dot(derived: DotParser, config: &mut Config) -> Result<()> {
+	let Some(command) = derived.command.as_ref() else {
+		DotParser::command().print_help()?;
+		bail!("{}", t!("subcommand-missing"))
+	};
+
+	config.load_parsed(command.name(), &derived, command)?;
+	let setup = cmd::CommandSetup::new(&command, config);
+	let _apt_lock = setup.acquire(config)?;
+
+	if config.debug() {
+		debug!("{config:?}");
+	}
+
+	let print_uris = config.get_bool("print_uris", false);
+	let download_only = config.get_bool("download_only", false);
+	let plan = match command {
+		Commands::Update(_) => StepPlan::update_command(),
+		Commands::Upgrade(_)
+		| Commands::FullUpgrade(_)
+		| Commands::SafeUpgrade(_)
+		| Commands::Install(_)
+		| Commands::Remove(_)
+		| Commands::Purge(_)
+		| Commands::AutoRemove(_)
+		| Commands::AutoPurge(_) => StepPlan::transaction(setup.update_early, download_only, print_uris),
+		_ => StepPlan::empty(),
+	};
+	let mut tracker = StepTracker::new(plan);
+
+	let mut refreshed_cache: Option<Cache> = None;
+	if setup.update_early {
+		let update_slot = tracker.advance(StepKind::Update);
+		let cache = run_update(config, update_slot).await?;
+		report_upgradable(config, &cache);
+		refreshed_cache = Some(cache);
+	}
+
+	match command {
+		Commands::List(_) | Commands::Search(_) => list(config)?,
+		Commands::Show(_) => show(config).await?,
+		Commands::Policy(_) => policy(config)?,
+		Commands::Clean(_) => clean(config)?,
+		Commands::Download(_) => download(config).await?,
+		Commands::History(args) => history(config, args).await?,
+		Commands::Fetch(_) => fetch(config).await?,
+		Commands::Update(_) => update(config, &mut tracker).await?,
+		Commands::Upgrade(_) | Commands::FullUpgrade(_) | Commands::SafeUpgrade(_) => {
+			upgrade(config, upgrade_mode(config), refreshed_cache, &mut tracker).await?
+		},
+		Commands::Install(args) => {
+			if args.pkg_names.is_empty() && config.get_bool(keys::FIX_BROKEN, false) {
+				fix_broken(config, refreshed_cache, &mut tracker).await?;
+			} else {
+				let operation =
+					if args.reinstall { Operation::Reinstall } else { Operation::Install };
+				mark_cli_pkgs(config, operation, refreshed_cache, &mut tracker).await?;
+			}
+		},
+		Commands::Remove(_) | Commands::Purge(_) => {
+			mark_cli_pkgs(config, Operation::Remove, refreshed_cache, &mut tracker).await?
+		},
+		Commands::AutoRemove(_) | Commands::AutoPurge(_) => {
+			let cache = match refreshed_cache {
+				Some(cache) => cache,
+				None => cache_with_policy(&[])?,
+			};
+			crate::summary::commit_with_tracker(cache, config, &mut tracker).await?;
+		},
+		Commands::Moo(args) => moo(args)?,
+	}
+	Ok(())
+}
+
+fn upgrade_mode(config: &Config) -> Upgrade {
+	// SafeUpgrade takes precedence.
+	if config.get_bool("safe", false) {
+		Upgrade::SafeUpgrade
+	} else if config.get_no_bool("full", false) {
+		Upgrade::FullUpgrade
+	} else {
+		Upgrade::Upgrade
+	}
+}
