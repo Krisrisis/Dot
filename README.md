@@ -1,2 +1,158 @@
-# Dot
-dot（小不点）是一个基于 Nala 的轻量 APT 包管理器前端，优化了性能、输出格式和日志，支持历史操作与包清单等。
+# Dot（小不点）
+
+> 基于 [Nala](https://gitlab.com/volian/nala) 的 APT 包管理器前端，为 Debian / Ubuntu 系发行版提供更清晰、更快速、更可追溯的包管理体验。
+
+**dot**（中文名“小不点”）是 [Nala](https://gitlab.com/volian/nala)（GPL-3.0）的衍生分支。dot 是 `libapt-pkg` 的命令行前端，基于 [`rust-apt`](https://gitlab.com/volian/rust-apt) 用 Rust 编写。它保持了 APT 的包管理语义，同时让包操作在提交更改前更易于检查；Rust 实现还提供结构化的命令解析器、类型化配置、便于 JSON 处理的内部模型，以及面向高信息量工作流的终端 UI。
+
+## 项目状态
+
+dot 源自 Nala 的 Rust 实现，活跃的应用代码位于 `src/`。原始 Python 实现及其 Poetry 元数据、旧翻译文件、RST 文档与截图归档在上游 [Nala 仓库](https://gitlab.com/volian/nala)，不属于本公开源码树。
+
+## 特性
+
+- 包发现命令：`list`、`search`、`show`、`policy`
+- 事务命令：`install`、`remove`、`purge`、`autoremove`、`autopurge`、`update`、`upgrade`
+- 普通、安全与完整升级模式（`upgrade`、`safe-upgrade`、`full-upgrade`）
+- 支持使用 glob 包名模式排除升级项
+- 本地 `.deb` 安装与直接 URL 包获取
+- 并行包下载器，支持按域名限制连接数
+- 安装前对下载包进行哈希校验
+- 通过 APT acquire 配置支持代理
+- 事务摘要支持 full、simple、plain 与 TUI 视图
+- 历史记录按条目保存为 JSON，支持查看、`undo`、`redo` 以及按条或全部清理
+- 通过 `dot fetch` 选择镜像，支持自动与交互式 TUI 模式
+- 面向包信息、策略等视图的机器可读输出（`--machine` / JSON）
+- TOML 配置：dot 行为、UI 模式、单位、颜色模式与主题
+- 通过 `clap_complete` 提供包名与本地 `.deb` 路径的 Shell 补全
+- 由 Rust CLI 自动生成 manpage
+- 统一的终端输出格式：分步骤流程、圆角框、对齐表格与 emoji 视觉锚点，终端能力不足时自动降级为 ASCII
+- 兼容旧 Nala 配置与历史：回退读取 `/etc/nala/nala.conf`，一次性迁移 `/var/lib/nala/history`
+
+## 命令
+
+常见命令组：
+
+```sh
+dot update
+dot upgrade
+dot install ripgrep
+dot install --only-upgrade ripgrep
+dot remove ripgrep
+dot autoremove
+```
+
+`install --only-upgrade` 会跳过未安装的请求包；升级所需的新依赖仍可被安装。
+
+包信息查看：
+
+```sh
+dot list dot
+dot search --names apt
+dot show dot
+dot show ./package.deb
+dot policy dot
+```
+
+`show`（别名 `info`）读取指定归档的版本与元数据，并以键值框和依赖树呈现。文本大小遵循配置的单位（`Ui.unit = "Decimal"` 默认使用 `kB/MB/GB`；`"Binary"` 使用 `KiB/MiB/GiB`）。`list` 与 `search` 使用统一的包表格，`policy` 使用键值框、版本表与来源树。`--machine` 保留原始 Debian 控制字段与 JSON：`Installed-Size` 以 KiB 计、`Size` 以字节计，不含框线、颜色、emoji 或表头。
+
+历史：
+
+```sh
+dot history
+dot history last
+dot history undo last
+dot history redo 12
+dot history clear 12
+dot history clear --all
+```
+
+镜像选择：
+
+```sh
+dot fetch
+dot fetch --auto
+dot fetch --https-only --country US
+```
+
+大多数事务命令支持共享的安全与行为选项，例如 `--download-only`、`--simple`、`--update`、`--no-update`、`--assume-yes`、`--assume-no`、`--purge` 与 `--allow-unauthenticated`。`dot upgrade --print-uris` 以 JSON 输出计划下载的 URI，不打印步骤头，也不做任何更改。
+
+交互式事务默认启用自动移除。在 `--assume-yes` 下，除非同时传入 `--autoremove`，否则 dot 会跳过隐式自动移除；显式的 `autoremove` 与 `autopurge` 命令不受影响。
+
+直接 URL 安装可在末尾附带 SHA-256 或 SHA-512 摘要：
+
+```sh
+dot install 'https://example.org/package.deb:HEX_DIGEST'
+```
+
+## 配置
+
+dot 读取 TOML 配置文件，当前结构见 [`dot.conf`](dot.conf)。当默认文件不存在时使用内置默认值；已存在但无法读取或内容无效的配置文件会报错，而不是被忽略。
+
+顶层配置区域：
+
+- `dot`：事务行为，例如自动移除、自动更新、完整升级、显示可升级包、simple 摘要与 assume-yes 默认值
+- `Ui`：输出模式以及十进制或二进制单位格式
+- `Color`：颜色模式与包摘要、进度条、警告的主题配色
+
+命令行标志会覆盖当前调用中的配置值。APT 选项可通过 `-o KEY=VALUE` 透传。dot 继承 APT 的 `APT::Install-Recommends` 与 `APT::Install-Suggests` 设置；显式的 recommends/suggests 选项优先于 APT 配置与 `-o` 覆盖。
+
+`Color.theme.Regular` 与 `Color.theme.Highlight` 默认使用 `fg = "Reset"`，以跟随终端在浅色与深色主题下的前景色。`Highlight` 为粗体；`Regular` 使用 `modifier = ""`。两者都可以在 `dot.conf` 中通过命名颜色、256 色索引或十六进制颜色覆盖。
+
+`Ui.mode` 默认为 `"Auto"`，在终端支持时使用增强的内联视图；`"Tui"` 启用可选的全屏界面，`"Plain"` 禁用增强终端界面。`--tui` 为当前调用选择 TUI 模式；`--no-tui` 将已配置的 TUI 模式恢复为自动内联行为。
+
+Debian 包将 `/etc/dot/dot.conf` 作为 conffile 管理。升级时，dpkg 会自动替换未修改的打包文件，并在替换本地修改前提示。若保留了旧文件，可将其与 `/etc/dot/dot.conf.dpkg-dist` 比较；dot 会拒绝已废弃与未知字段。
+
+旧版兼容：若 `/etc/dot/dot.conf` 不存在而旧的 `/etc/nala/nala.conf` 存在，dot 会回退读取旧配置并给出告警，同时映射 `simple_summary`、`filesize_binary`、`scrolling_text` 并忽略 `transfer_speed_bits`。历史默认保存在 `/var/lib/dot/history`；当该目录不存在而旧的 `/var/lib/nala/history`（及其同级 `history.json`）存在时，dot 会一次性迁移旧历史，且已有 dot 历史目录始终优先。`--history-dir` 优先于 `DOT_HISTORY_DIR`；未设置 `DOT_HISTORY_DIR` 时仍兼容 `NALA_HISTORY_DIR`，但会给出弃用告警。
+
+## 开发
+
+首先安装系统依赖：
+
+```sh
+sudo apt-get install g++ libapt-pkg-dev pkgconf libssl-dev codespell
+```
+
+构建与测试（需要支持 edition 2024 的 Rust 工具链）：
+
+```sh
+cargo build --locked
+cargo test --locked -- --test-threads 1
+```
+
+常用的 `just` 目标：
+
+```sh
+just build
+just test
+just clippy
+just fmt
+just check
+```
+
+`just check` 会运行拼写检查、Clippy、`cargo audit` 与 nightly `rustfmt`。可通过 `cargo install cargo-audit --locked` 或 `just setup-dev` 安装审计工具。CI 在构建软件包前审计已提交的 `Cargo.lock`；Ubuntu 构建使用该锁文件，Debian 构建从 Sid 解析 crate。
+
+## 生成文件
+
+Rust 构建脚本通过 `clap_mangen` 从 clap 解析器生成 manpage，使命令文档与驱动二进制的解析器保持一致。
+
+## 安全说明
+
+修改软件包的命令需要 root 权限。dot 会在执行系统修改前检查 root 权限，在提交前显示计划变更，将实际执行的事务记录到历史，并在系统标记需要重启时给出提示。
+
+## 终端兼容性
+
+- TTY + UTF-8：完整 Unicode 圆角框、emoji、表格与 `====` 标题
+- 非 TTY（管道/重定向）、`TERM=dumb`、非 UTF-8 locale：自动降级为 ASCII 安全字符，不输出光标控制或动态帧
+- `NO_COLOR`（非空环境变量）、`--no-color`、`--color never`、`Color.mode = "Never"`：关闭颜色，保留布局
+- `--machine` / JSON / `--print-uris`：不经过排版层，无 ANSI、emoji 或表头污染，适合脚本调用
+
+## 许可证
+
+本项目基于 Nala，遵循 [GPL-3.0-only](LICENSE)。
+
+原 Nala 项目版权归其作者所有；dot 的修改部分同样以 GPL-3.0 发布。
+
+## 致谢
+
+- [Nala](https://gitlab.com/volian/nala) —— 本项目的上游基础
+- 所有 Nala 贡献者与翻译者
