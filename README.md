@@ -1,4 +1,4 @@
-# Dot（小不点）
+# dot（小不点）
 
 > 基于 [Nala](https://gitlab.com/volian/nala) 的 APT 包管理器前端，为 Debian / Ubuntu 系发行版提供更清晰、更快速、更可追溯的包管理体验。
 
