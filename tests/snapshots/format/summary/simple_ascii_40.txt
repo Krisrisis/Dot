@@ -1,23 +1,23 @@
 [2/5] Reviewing Changes
 
 +- Upgrade (2) ------------------------+
-|libc6, 中文包名称很长                 |
+| libc6, 中文包名称很长                |
 +--------------------------------------+
 
 +- Install (1) ------------------------+
-|demo                                  |
+| demo                                 |
 +--------------------------------------+
 
 +- Remove (1) -------------------------+
-|gone                                  |
+| gone                                 |
 +--------------------------------------+
 
 +- Held (2) ---------------------------+
-|held-pkg (Manual hold), kept-pkg (Kept|
-|back)                                 |
+| held-pkg (Manual hold), kept-pkg     |
+| (Kept back)                          |
 +--------------------------------------+
 
 +- Summary ----------------------------+
-|Total download size: 3 MB             |
-|Disk space to free:  512 kB           |
+| Total download size: 3 MB            |
+| Disk space to free:  512 kB          |
 +--------------------------------------+

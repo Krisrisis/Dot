@@ -1,0 +1,18 @@
+
+⬆️ Upgrade (2)
+
+🔄 (1 / 6) : Updating Package Lists
+[1/6] Reading package lists
+[ OK ] 4 packages upgradable, 0 held back ,
+Fetched 212 kB in 1s (198 kB/s) ;
+
+╭───────────┬─────────┬────────╮
+│ Package   │ Version │   Size │
+├───────────┼─────────┼────────┤
+│ demo      │     1.0 │   1 kB │
+╰───────────┴─────────┴────────╯
+
+╭─ Package Information ────────────────╮
+│ Package:        demo                 │
+│ Installed-Size: 1 kB                 │
+╰──────────────────────────────────────╯

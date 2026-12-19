@@ -123,7 +123,7 @@ pkg-version-conflict = Leaganacha bioráilte contrártha do '{ $package }': { $v
 # Variables:
 #   $package (String) - Package name.
 #   $version (String) - Package version.
-pkg-already-latest = Tá { $package }{ $version } suiteáilte cheana féin agus ag an leagan is déanaí
+pkg-already-latest = Tá { $package } { $version } suiteáilte cheana féin agus ag an leagan is déanaí
 pkg-version-missing = Ní féidir leagan '{ $version }' a aimsiú le haghaidh '{ $package }'
 pkg-cache-missing = Níor aimsíodh an pacáiste '{ $package }' sa taisce
 pkg-recorded-version-missing = Gan aon leagan taifeadta do '{ $package }'

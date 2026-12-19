@@ -1,6 +1,6 @@
 ╭─ Updating Package Lists ─────────────────────────────────────────────────────╮
-│No Change: http://archive.ubuntu.com/ubuntu/dists/resolute/InRelease          │
-│Updated: http://security.ubuntu.com/ubuntu/dists/resolute-security/InReleas...│
-│Error: https://mirror.example.invalid/ubuntu/dists/resolute/main/binary-amd...│
-│404  File not found                                                           │
+│ No Change: http://archive.ubuntu.com/ubuntu/dists/resolute/InRelease         │
+│ Updated: http://security.ubuntu.com/ubuntu/dists/resolute-security/InRele... │
+│ Error: https://mirror.example.invalid/ubuntu/dists/resolute/main/binary-a... │
+│ 404  File not found                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯

@@ -7,7 +7,7 @@ use super::model::{HISTORY_SCHEMA_VERSION, HistoryStatus};
 use super::replay::ReplayAction;
 use super::store::{
 	HistorySummary, cleanup_stale_history, clear_history_entry, get_history, history_summaries,
-	load_history_entry, next_history_id,
+	load_history_entry, next_history_id, prepare_history_store,
 };
 use super::*;
 use crate::cli::HistorySelector;
@@ -407,33 +407,13 @@ fn legacy_history_converts_to_current_entries() {
 		"dot": {
 			"History-Version": "1",
 			"User-Installed": ["ignored"]
+		},
+		"Nala": {
+			"History-Version": "1",
+			"User-Installed": ["also-ignored"]
 		}
 	});
 	let original = serde_json::to_vec_pretty(&legacy).unwrap();
-	let mut invalid = legacy.clone();
-	invalid["1"]["Installed"] = serde_json::json!([["invalid-install", "1", "2", "3"]]);
-	let invalid = serde_json::to_vec_pretty(&invalid).unwrap();
-	fs::write(&legacy_path, &invalid).unwrap();
-	assert!(
-		sample_entry(3, "must not write")
-			.write_to_file(&config)
-			.is_err()
-	);
-	assert!(!history_dir.join("3.json").exists());
-	assert_eq!(fs::read(&legacy_path).unwrap(), invalid);
-
-	let mut invalid = legacy.clone();
-	invalid["1"]["Upgraded"] = serde_json::json!([["invalid", "old", "new", "size"]]);
-	let invalid = serde_json::to_vec_pretty(&invalid).unwrap();
-	fs::write(&legacy_path, &invalid).unwrap();
-	assert!(
-		sample_entry(3, "must not write")
-			.write_to_file(&config)
-			.is_err()
-	);
-	assert!(!history_dir.join("3.json").exists());
-	assert_eq!(fs::read(&legacy_path).unwrap(), invalid);
-
 	fs::write(&legacy_path, &original).unwrap();
 
 	assert_eq!(next_history_id(&config).unwrap(), 4);
@@ -492,6 +472,78 @@ fn legacy_history_converts_to_current_entries() {
 	assert!(history_dir.join("2.json").exists());
 	assert!(history_dir.join("3.json").exists());
 	assert!(history_dir.join("4.json").exists());
+	assert_eq!(fs::read(&legacy_path).unwrap(), original);
+
+	fs::remove_dir_all(history_dir).unwrap();
+	fs::remove_file(legacy_path).unwrap();
+}
+
+#[test]
+fn legacy_history_metadata_keys_and_bad_entries_never_block_transactions() {
+	let history_dir = temp_history_dir();
+	let legacy_path = super::legacy::legacy_history_path(&history_dir);
+	let mut config = Config::default();
+	config.set_history_dir(history_dir.to_string_lossy());
+
+	let legacy = serde_json::json!({
+		"1": {
+			"Date": "2022-04-11 10:00:00 UTC",
+			"Requested-By": "user (1000)",
+			"Command": ["install", "good"],
+			"Installed": [["good", "1.0", "10"]]
+		},
+		"2": {
+			"Date": "2022-04-11 11:00:00 UTC",
+			"Requested-By": "user (1000)",
+			"Command": ["install", "bad"],
+			"Installed": [["bad", "1.0", "10", "extra"]]
+		},
+		"Nala": {
+			"History-Version": "1",
+			"User-Installed": ["good"]
+		},
+		"dot": {
+			"History-Version": "1"
+		}
+	});
+	fs::write(&legacy_path, serde_json::to_vec_pretty(&legacy).unwrap()).unwrap();
+	let original = fs::read(&legacy_path).unwrap();
+
+	assert_eq!(prepare_history_store(&config).unwrap(), 2);
+	sample_entry(2, "install after bad legacy")
+		.write_to_file(&config)
+		.unwrap();
+
+	let entries = get_history(&config).unwrap();
+	assert_eq!(
+		entries.iter().map(|entry| entry.id).collect::<Vec<_>>(),
+		vec![1, 2]
+	);
+	assert_eq!(entries[0].command, "install good");
+	assert_eq!(entries[1].command, "install after bad legacy");
+	assert_eq!(fs::read(&legacy_path).unwrap(), original);
+
+	fs::remove_dir_all(history_dir).unwrap();
+	fs::remove_file(legacy_path).unwrap();
+}
+
+#[test]
+fn unreadable_legacy_history_still_blocks_transactions() {
+	let history_dir = temp_history_dir();
+	let legacy_path = super::legacy::legacy_history_path(&history_dir);
+	let mut config = Config::default();
+	config.set_history_dir(history_dir.to_string_lossy());
+	fs::write(&legacy_path, b"{ this is not json").unwrap();
+	let original = fs::read(&legacy_path).unwrap();
+
+	// A legacy store that cannot be parsed at all stays fail-closed: no new
+	// history entry is written and the damaged file is left untouched.
+	assert!(
+		sample_entry(1, "install after corrupt legacy")
+			.write_to_file(&config)
+			.is_err()
+	);
+	assert!(!history_dir.join("1.json").exists());
 	assert_eq!(fs::read(&legacy_path).unwrap(), original);
 
 	fs::remove_dir_all(history_dir).unwrap();

@@ -123,7 +123,7 @@ pkg-version-conflict = კონფლიქტური ამაგრებ�
 # Variables:
 #   $package (String) - Package name.
 #   $version (String) - Package version.
-pkg-already-latest = { $package }{ $version } უკვე დაყენებულია და მისი ვერსია უკანასკნელია
+pkg-already-latest = { $package } { $version } უკვე დაყენებულია და მისი ვერსია უკანასკნელია
 pkg-version-missing = ვერ ვიპოვე ვერსია '{ $version }' პაკეტისთვის '{ $package }'
 pkg-cache-missing = პაკეტი '{ $package }' კეშში აღმოჩენილი არაა
 pkg-recorded-version-missing = პაკეტისთვის '{ $package }' ვერსია ჩაწერილი არაა

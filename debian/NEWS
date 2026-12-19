@@ -1,4 +1,27 @@
-dot (1.9.3) unstable; urgency=medium
+dot (0.19.4) unstable; urgency=medium
+
+  Legacy history migration no longer treats Nala's top-level "Nala"
+  metadata key in /var/lib/nala/history.json as a transaction ID. This
+  fixes `Invalid legacy history ID 'Nala'`, which made every `dot install`
+  and `dot upgrade` fail on machines that still carry a Nala history.
+  Legacy entries that cannot be converted are now skipped with a warning,
+  while a legacy file that is not valid JSON still fails closed and leaves
+  both history stores untouched.
+
+  Output spacing is now consistent across the program: box frame content is
+  padded by one cell on each side to line up with table cells, the
+  interactive progress info block and the mirror table keep at least one
+  blank cell between columns, and the missing space between package name
+  and version in `pkg-already-latest` was added for all six locales. The
+  rules are documented in README and gated by a new snapshot test.
+
+  Cargo.toml now points `repository` at the dot repository, and README
+  describes the real silent (`--debug` only) legacy configuration and
+  history fallback.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
+
+dot (0.19.3) unstable; urgency=medium
 
   Running `dot` without a subcommand now prints a compact isometric Unicode
   wordmark for DOT followed by the version. `dot help` and `dot --help` keep
@@ -29,7 +52,7 @@ dot (1.9.3) unstable; urgency=medium
 
  -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
 
-dot (1.9.2) unstable; urgency=medium
+dot (0.19.2) unstable; urgency=medium
 
   Human-readable output now uses theme colors on real terminals for headings,
   step titles, status badges, tables, frames, progress bars, warnings and

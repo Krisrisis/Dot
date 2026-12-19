@@ -271,14 +271,25 @@ fn append_info_lines(
 		.unwrap_or_default();
 	let left_width = width / 2;
 	let right_width = width - left_width;
+	// Keep at least one blank cell between the two columns so a truncated left
+	// value never runs into the right label.
+	let left_reserve = usize::from(width >= 2 && !right.is_empty());
 	for index in 0..left.len().max(right.len()) {
 		let mut spans = Vec::new();
-		push_info_cell(&mut spans, left.get(index), label_width, left_width, config);
+		push_info_cell(
+			&mut spans,
+			left.get(index),
+			label_width,
+			left_width,
+			left_reserve,
+			config,
+		);
 		push_info_cell(
 			&mut spans,
 			right.get(index),
 			label_width,
 			right_width,
+			0,
 			config,
 		);
 		lines.push(Line::from(spans));
@@ -290,6 +301,7 @@ fn push_info_cell(
 	cell: Option<&(String, String)>,
 	label_width: usize,
 	width: usize,
+	reserve: usize,
 	config: &Config,
 ) {
 	if width == 0 {
@@ -304,7 +316,7 @@ fn push_info_cell(
 	let padding = " ".repeat(label_width.saturating_sub(display_width(label)) + 1);
 	let rest = format!("{padding}{value}");
 	let full_width = display_width(&label_text) + display_width(&rest);
-	if full_width <= width {
+	if full_width + reserve <= width {
 		let extra = width - full_width;
 		spans.push(Span::styled(label_text, style(config, Theme::Primary)));
 		spans.push(Span::styled(rest, style(config, Theme::Regular)));
@@ -314,9 +326,12 @@ fn push_info_cell(
 	} else {
 		let plain = format!("{label_text}{rest}");
 		spans.push(Span::styled(
-			fit_to_width(&plain, width, Align::Left),
+			fit_to_width(&plain, width.saturating_sub(reserve), Align::Left),
 			style(config, Theme::Regular),
 		));
+		if reserve > 0 {
+			spans.push(Span::raw(" ".repeat(reserve)));
+		}
 	}
 }
 
@@ -372,7 +387,10 @@ fn append_mirror_lines(
 		)
 	};
 	let fixed_sum: usize = fixed.iter().sum();
-	let name_width = width.saturating_sub(fixed_sum).max(1);
+	// One blank cell between every column keeps truncated names from touching
+	// the next value.
+	let gutters = fixed.len();
+	let name_width = width.saturating_sub(fixed_sum + gutters).max(1);
 	let mut widths = Vec::with_capacity(fixed.len() + 1);
 	widths.push(name_width);
 	widths.extend_from_slice(fixed);
@@ -387,7 +405,7 @@ fn append_mirror_lines(
 			)
 		})
 		.collect::<Vec<_>>();
-	lines.push(Line::from(header));
+	lines.push(with_column_gutters(header));
 
 	for index in 0..visible {
 		let Some(mirror) = state.mirrors().get(index) else {
@@ -424,7 +442,7 @@ fn append_mirror_lines(
 				style(config, mirror_state_theme(mirror.state())),
 			));
 		}
-		lines.push(Line::from(spans));
+		lines.push(with_column_gutters(spans));
 	}
 
 	if mirrors > visible {
@@ -448,4 +466,17 @@ fn append_mirror_lines(
 
 fn mirror_row_active(mirror: &MirrorProgress) -> String {
 	format!("{}/{}", mirror.active(), mirror.limit())
+}
+
+/// Joins fitted cells with a single blank cell so neighbouring columns never
+/// run into each other when a cell is truncated.
+fn with_column_gutters(spans: Vec<Span<'static>>) -> Line<'static> {
+	let mut row = Vec::with_capacity(spans.len().saturating_mul(2).saturating_sub(1));
+	for (index, span) in spans.into_iter().enumerate() {
+		if index > 0 {
+			row.push(Span::raw(" "));
+		}
+		row.push(span);
+	}
+	Line::from(row)
 }

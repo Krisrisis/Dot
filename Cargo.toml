@@ -1,9 +1,9 @@
 [package]
 name = "dot"
-version = "1.9.3"
+version = "0.19.4"
 edition = "2024"
 license = "GPL-3.0-only"
-repository = "https://gitlab.com/volian/nala"
+repository = "https://github.com/Krisrisis/Dot"
 readme = "README.md"
 description = "Commandline frontend for the APT package manager"
 include = [

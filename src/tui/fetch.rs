@@ -193,8 +193,8 @@ impl<'a> App<'a> {
 
 		let width_u16 = |width: usize| u16::try_from(width).unwrap_or(u16::MAX);
 		let [mirror_area, score_area] = Layout::horizontal([
-			Constraint::Length(width_u16(self.items.align.0.saturating_add(4))),
-			Constraint::Length(width_u16(self.items.align.1.saturating_add(3))),
+			Constraint::Length(width_u16(self.items.align.0.saturating_add(6))),
+			Constraint::Length(width_u16(self.items.align.1.saturating_add(5))),
 		])
 		.flex(Flex::Center)
 		.areas(outer_block.inner(area));
@@ -264,7 +264,7 @@ fn fetch_block<'a>(config: &Config, title: &str) -> Block<'a> {
 		.border_style(tui_style::style(config, Theme::Secondary))
 		.title(format!(" {title} ").set_style(tui_style::style(config, Theme::Highlight)))
 		.title_alignment(Alignment::Center)
-		.padding(Padding::vertical(1))
+		.padding(Padding::new(1, 1, 1, 1))
 }
 
 #[cfg(test)]

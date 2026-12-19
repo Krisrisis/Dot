@@ -209,7 +209,7 @@ fn render_simple_summary(
 	disk: SummaryDisk,
 ) -> Vec<String> {
 	let mut lines = Vec::new();
-	let inner_width = ctx.width.saturating_sub(2).max(1);
+	let inner_width = ctx.width.saturating_sub(4).max(1);
 
 	for (operation, packages) in sets {
 		let entries = packages

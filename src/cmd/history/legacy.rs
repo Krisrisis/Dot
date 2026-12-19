@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::model::{HISTORY_SCHEMA_VERSION, HistoryEntry, HistoryStatus};
 use crate::libdot::{Operation, PackageState, PackageTransition};
-use crate::t;
+use crate::{debug, t, warn};
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
@@ -44,26 +44,39 @@ pub(super) fn legacy_history_path(history_dir: &Path) -> PathBuf {
 pub(super) fn read_legacy_history(path: &Path) -> Result<Vec<HistoryEntry>> {
 	let raw = std::fs::read(path)
 		.with_context(|| t!("file-read", "path" => path.display().to_string()))?;
+	// A file that is not valid JSON at all is treated as a damaged store: fail
+	// closed so package state is never changed on top of unreadable history.
+	// The original file stays on disk and both stores are left untouched.
 	let history = serde_json::from_slice::<serde_json::Map<String, Value>>(&raw)
 		.with_context(|| t!("file-deserialize", "path" => path.display().to_string()))?;
 	let mut entries = Vec::new();
 
 	for (key, value) in history {
-		if key == "dot" {
+		// Nala stores bookkeeping metadata under a non-numeric top-level key
+		// (historically `Nala`, with `History-Version` and `User-Installed`).
+		// Only numeric keys are transaction IDs; everything else is ignored
+		// instead of being parsed as an ID.
+		let Ok(id) = key.parse::<u32>() else {
+			debug!("Ignoring non-transaction legacy history key '{key}'");
 			continue;
-		}
-
-		let id = key
-			.parse::<u32>()
-			.with_context(|| format!("Invalid legacy history ID '{key}'"))?;
-		let entry = serde_json::from_value::<LegacyHistoryEntry>(value)
-			.with_context(|| format!("Invalid legacy history entry '{id}'"))?;
-		entries.push(entry.convert(id).with_context(|| {
-			format!(
-				"Failed to convert legacy history entry '{id}' from '{}'",
+		};
+		let entry = match serde_json::from_value::<LegacyHistoryEntry>(value) {
+			Ok(entry) => entry,
+			Err(error) => {
+				// One damaged transaction must not make every install and
+				// upgrade fail. Skip it with a warning; the legacy file itself
+				// is never modified, so the record can still be recovered.
+				warn!("Ignoring unreadable legacy history entry '{id}': {error}");
+				continue;
+			},
+		};
+		match entry.convert(id) {
+			Ok(entry) => entries.push(entry),
+			Err(error) => warn!(
+				"Ignoring legacy history entry '{id}' from '{}': {error:#}",
 				path.display()
-			)
-		})?);
+			),
+		}
 	}
 
 	entries.sort_by_key(|entry| entry.id);

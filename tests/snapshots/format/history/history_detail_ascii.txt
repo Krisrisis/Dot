@@ -2,15 +2,15 @@
 History #7
 
 +- History --------------------------------------------------------------------+
-|ID:                7                                                          |
-|Status:            Applied                                                    |
-|Command:           install demo                                               |
-|Alias:             -                                                          |
-|User:              test (1000)                                                |
-|Started:           2024-04-19 07:26                                           |
-|Finished:          2024-04-19 07:27                                           |
-|Requested Targets: demo                                                       |
-|Altered:           2                                                          |
+| ID:                7                                                         |
+| Status:            Applied                                                   |
+| Command:           install demo                                              |
+| Alias:             -                                                         |
+| User:              test (1000)                                               |
+| Started:           2024-04-19 07:26                                          |
+| Finished:          2024-04-19 07:27                                          |
+| Requested Targets: demo                                                      |
+| Altered:           2                                                         |
 +------------------------------------------------------------------------------+
 
 Install (1)

@@ -3,6 +3,6 @@
 │ [████████░░░░░░░░] 50% 1.0 MB/2.1 MB │
 │ Packages:  43/80  Speed:     524.... │
 │ Remaining: 2s     Elapsed:   2s      │
-│ Mirrors        Active  State         │
-│ very-long-mi...2/3     downloading   │
+│ Mirrors       Active   State         │
+│ very-long-... 2/3      downloading   │
 ╰──────────────────────────────────────╯

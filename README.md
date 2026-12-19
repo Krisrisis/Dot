@@ -109,7 +109,7 @@ dot 读取 TOML 配置文件，当前结构见 [`dot.conf`](dot.conf)。当默�
 
 Debian 包将 `/etc/dot/dot.conf` 作为 conffile 管理。升级时，dpkg 会自动替换未修改的打包文件，并在替换本地修改前提示。若保留了旧文件，可将其与 `/etc/dot/dot.conf.dpkg-dist` 比较；dot 会拒绝已废弃与未知字段。
 
-旧版兼容：若 `/etc/dot/dot.conf` 不存在而旧的 `/etc/nala/nala.conf` 存在，dot 会回退读取旧配置并给出告警，同时映射 `simple_summary`、`filesize_binary`、`scrolling_text` 并忽略 `transfer_speed_bits`。历史默认保存在 `/var/lib/dot/history`；当该目录不存在而旧的 `/var/lib/nala/history`（及其同级 `history.json`）存在时，dot 会一次性迁移旧历史，且已有 dot 历史目录始终优先。`--history-dir` 优先于 `DOT_HISTORY_DIR`；未设置 `DOT_HISTORY_DIR` 时仍兼容 `NALA_HISTORY_DIR`，但会给出弃用告警。
+旧版兼容：若 `/etc/dot/dot.conf` 不存在而旧的 `/etc/nala/nala.conf` 存在，dot 会静默回退读取旧配置（`--debug` 时输出一条提示），同时映射 `simple_summary`、`filesize_binary`、`scrolling_text` 并忽略 `transfer_speed_bits`。历史默认保存在 `/var/lib/dot/history`；当该目录不存在而旧的 `/var/lib/nala/history`（及其同级 `history.json`）存在时，dot 会一次性迁移旧历史，且已有 dot 历史目录始终优先；迁移会跳过 Nala 写入的 `"Nala"` 元数据键与无法解析的条目，旧文件原样保留。`--history-dir` 优先于 `DOT_HISTORY_DIR`；未设置 `DOT_HISTORY_DIR` 时仍兼容 `NALA_HISTORY_DIR`（`--debug` 时提示已弃用）。
 
 ## 构建与安装
 
@@ -174,6 +174,27 @@ Rust 构建脚本通过 `clap_mangen` 从 clap 解析器生成 manpage，使命�
 ## 安全说明
 
 修改软件包的命令需要 root 权限。dot 会在执行系统修改前检查 root 权限，在提交前显示计划变更，将实际执行的事务记录到历史，并在系统标记需要重启时给出提示。
+
+## 输出空格规范
+
+人类可读输出遵循同一套空格规则，`tests/snapshots/format/render/spacing_conventions.txt` 为其快照门禁。
+
+| 场景 | 规则 | 示例 |
+| --- | --- | --- |
+| emoji 与文字 | 中间一个空格 | `⬆️ Upgrade` |
+| 状态徽章 | Unicode 括号内两侧各一空格；ASCII 不留 | `[ OK ]` / `[OK]` |
+| 状态行 | 徽章后一个空格，正文与结尾 `,` 之间一个空格 | `[ OK ] 已写入源列表 ,` |
+| 统计行 | 正文与结尾 `;` 之间一个空格 | `Fetched 1 MB in 1s (1 MB/s) ;` |
+| 步骤头 | `emoji (1 / 6) : 标题`，括号内数字两侧、冒号两侧各一空格 | `🔄 (1 / 6) : Updating Package Lists` |
+| 子步骤 | `[1/6] 标题`，方括号内不留空格 | `[1/6] Reading package lists` |
+| 表格 | 每个单元格左右各一空格 | `│ Package │` |
+| 方框 | 内容左右各一空格，与表格一致 | `│ ID: 7   │` |
+| 键值 | 冒号后对齐到最宽标签 + 一个空格 | `Installed-Size: 1 kB` |
+| 圆括号/方括号 | 紧贴内容，内侧不留空格 | `(q) quit`、`[2/3]` |
+| 数值与单位 | 中间一个空格 | `2.1 MB` |
+| 截断省略 | 省略号紧贴内容，不加空格 | `dot-pr...` |
+| TUI 列 | 相邻列之间至少一空格 | `very-long-... 2/3` |
+| 命令示例 | 反引号内原样保留，不加空格 | `dot list --upgradable` |
 
 ## 终端兼容性
 

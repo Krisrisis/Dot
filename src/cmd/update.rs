@@ -245,7 +245,7 @@ fn render_upgradable_count(count: usize, ctx: &RenderContext) -> Vec<String> {
 		"count" => count,
 		"command" => command
 	);
-	let content = wrap_to_width(&message, ctx.width.saturating_sub(2).max(1));
+	let content = wrap_to_width(&message, ctx.width.saturating_sub(4).max(1));
 	BoxFrame::new(title, content, ctx.width, ctx.glyphs).render()
 }
 

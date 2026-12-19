@@ -59,7 +59,7 @@ impl BoxFrame {
 		glyphs: GlyphSet,
 	) -> Self {
 		let width = width.max(MIN_BOX_WIDTH);
-		let lines = key_value_lines(rows, width - 2);
+		let lines = key_value_lines(rows, width.saturating_sub(4));
 		Self::new(title, lines, width, glyphs)
 	}
 
@@ -111,23 +111,25 @@ impl BoxFrame {
 
 	pub fn render(&self) -> Vec<String> {
 		let width = self.width.max(MIN_BOX_WIDTH);
-		let inner_width = width - 2;
+		// Content keeps one blank cell on each side of the border, matching the
+		// padding used by tables and the TUI frames.
+		let content_width = width.saturating_sub(4);
 		let (top_left, top_right, bottom_left, bottom_right, horizontal, vertical) = self.glyphs();
 		let mut output = Vec::with_capacity(self.lines.len() + 2);
 		let top = self.top_border(top_left, top_right, horizontal);
 		output.push(color::color!(Theme::Secondary, top));
 
 		for line in &self.lines {
-			let fitted = truncate_with_ellipsis(line, inner_width);
-			let padded = pad_to_width(&fitted, inner_width, Align::Left);
+			let fitted = truncate_with_ellipsis(line, content_width);
+			let padded = pad_to_width(&fitted, content_width, Align::Left);
 			let left = color::color!(Theme::Secondary, vertical);
 			let right = color::color!(Theme::Secondary, vertical);
-			output.push(format!("{left}{padded}{right}"));
+			output.push(format!("{left} {padded} {right}"));
 		}
 
 		let bottom = format!(
 			"{bottom_left}{}{bottom_right}",
-			horizontal.repeat(inner_width)
+			horizontal.repeat(width - 2)
 		);
 		output.push(color::color!(Theme::Secondary, bottom));
 		output
@@ -183,7 +185,7 @@ mod tests {
 		assert!(lines.iter().all(|line| display_width(line) == 30));
 		assert!(lines[1].contains("..."));
 		assert!(lines[2].contains("..."));
-		assert_eq!(lines[3], format!("│{}│", " ".repeat(28)));
+		assert_eq!(lines[3], format!("│ {} │", " ".repeat(26)));
 	}
 
 	#[test]

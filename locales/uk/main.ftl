@@ -136,7 +136,7 @@ pkg-version-conflict = Конфліктна закріплена версія '{
 # Variables:
 #   $package (String) - Package name.
 #   $version (String) - Package version.
-pkg-already-latest = { $package }{ $version } вже встановлено, і це остання версія
+pkg-already-latest = { $package } { $version } вже встановлено, і це остання версія
 pkg-version-missing = Неможливо знайти версію '{ $version }' для '{ $package }'
 pkg-cache-missing = Пакунок '{ $package }' не знайдено в кеші
 pkg-recorded-version-missing = Немає записаної версії '{ $package }'

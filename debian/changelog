@@ -1,4 +1,28 @@
-dot (1.9.3) unstable; urgency=medium
+dot (0.19.4) unstable; urgency=medium
+
+  * Stop treating Nala's top-level `"Nala"` metadata key in
+    `/var/lib/nala/history.json` as a transaction ID, which made every
+    `dot install` and `dot upgrade` fail with
+    `Invalid legacy history ID 'Nala'`.
+  * Skip legacy history entries that cannot be converted with a warning
+    instead of blocking package transactions; a legacy file that is not valid
+    JSON still fails closed and leaves both stores untouched.
+  * Pad box frame content by one cell on each side so frames line up with
+    table cells, and drop the extra hand-written leading spaces from plain
+    progress rows.
+  * Keep at least one blank cell between the two columns of the interactive
+    progress info block and between interactive mirror table columns, so
+    truncated values never touch the next label.
+  * Add the missing space between `{ $package }` and `{ $version }` in
+    `pkg-already-latest` for six locales.
+  * Document the shared output spacing rules in README and gate them with a
+    new `spacing_conventions` snapshot.
+  * Point `repository` in Cargo.toml at the dot repository and describe the
+    real (silent, `--debug` only) legacy config/history fallback in README.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
+
+dot (0.19.3) unstable; urgency=medium
 
   * Show an isometric Unicode "DOT" wordmark together with the version when
     running `dot` without a subcommand; `dot help`/`dot --help` still print
@@ -27,7 +51,7 @@ dot (1.9.3) unstable; urgency=medium
 
  -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
 
-dot (1.9.2) unstable; urgency=medium
+dot (0.19.2) unstable; urgency=medium
 
   * Render progress bars with solid Unicode blocks (with color) on capable
     terminals while keeping the ASCII fallback for non-TTY/dumb environments.

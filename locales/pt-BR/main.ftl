@@ -126,7 +126,7 @@ pkg-version-conflict = Versões fixadas conflitantes para '{ $package }': { $ver
 # Variables:
 #   $package (String) - Package name.
 #   $version (String) - Package version.
-pkg-already-latest = { $package }{ $version } já está instalado e na versão mais recente
+pkg-already-latest = { $package } { $version } já está instalado e na versão mais recente
 pkg-version-missing = Não foi possível encontrar a versão '{ $version }' de '{ $package }'
 pkg-cache-missing = O pacote '{ $package }' não foi encontrado no cache
 pkg-recorded-version-missing = Nenhuma versão registrada para '{ $package }'

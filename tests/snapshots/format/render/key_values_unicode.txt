@@ -1,8 +1,8 @@
 ╭─ Package Information ────────────────────────╮
-│Package:     demo                             │
-│Version:     1.0                              │
-│Description: A long package description that  │
-│             wraps across multiple lines in   │
-│             the frame.                       │
-│中文标签:    中文值                           │
+│ Package:     demo                            │
+│ Version:     1.0                             │
+│ Description: A long package description that │
+│              wraps across multiple lines in  │
+│              the frame.                      │
+│ 中文标签:    中文值                          │
 ╰──────────────────────────────────────────────╯

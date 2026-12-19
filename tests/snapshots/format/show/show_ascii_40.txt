@@ -1,16 +1,18 @@
 +- bash -------------------------------+
-|Package:        bash                  |
-|Version:        5.3-2ubuntu1          |
-|Architecture:   amd64                 |
-|Installed-Size: 2 MB                  |
-|Maintainer:     Ubuntu Developers     |
-|                <ubuntu-devel-discuss@|
-|                lists.ubuntu.com>     |
-|Attributes:     [Installed, Local]    |
-|Description:    GNU Bourne Again SHell|
-|                Bash is an            |
-|                sh-compatible command |
-|                language interpreter. |
+| Package:        bash                 |
+| Version:        5.3-2ubuntu1         |
+| Architecture:   amd64                |
+| Installed-Size: 2 MB                 |
+| Maintainer:     Ubuntu Developers    |
+|                 <ubuntu-devel-discus |
+|                 s@lists.ubuntu.com>  |
+| Attributes:     [Installed, Local]   |
+| Description:    GNU Bourne Again     |
+|                 SHell                |
+|                 Bash is an           |
+|                 sh-compatible        |
+|                 command language     |
+|                 interpreter.         |
 +--------------------------------------+
 
 Dependencies

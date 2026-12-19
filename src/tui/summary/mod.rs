@@ -138,7 +138,7 @@ impl<'a> App<'a> {
 		)
 		.header(header)
 		.row_highlight_style(highlight)
-		.block(styled_block(self.config))
+		.block(styled_block(self.config).padding(Padding::horizontal(1)))
 		.highlight_spacing(HighlightSpacing::Never);
 
 		StatefulWidget::render(t, area, buf, &mut self.state);

@@ -1,6 +1,6 @@
 ╭─ Package files ──────────────────────────────────────────────────────────────╮
-│100 /var/lib/dpkg/status                                                      │
-│    release a=now                                                             │
+│ 100 /var/lib/dpkg/status                                                     │
+│     release a=now                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 Pinned packages

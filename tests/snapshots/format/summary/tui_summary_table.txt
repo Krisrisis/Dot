@@ -1,7 +1,7 @@
 ╭────────────────────────────────────────────────────────────────────────╮
-│Package        Old Version New Version Size                             │
-│中文包名称很长     0.9         1.0     2 kB                             │
-│libssl3t64       3.2.1-3     3.2.1-4   4 kB                             │
+│ Package        Old Version New Version Size                            │
+│ 中文包名称很长     0.9         1.0     2 kB                            │
+│ libssl3t64       3.2.1-3     3.2.1-4   4 kB                            │
 │                                                                        │
 │                                                                        │
 │                                                                        │

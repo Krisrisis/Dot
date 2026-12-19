@@ -195,7 +195,7 @@ pkg-op-conflict = '{ $package }'-এর জন্য পরস্পরবির
 
 pkg-version-conflict = '{ $package }'-এর জন্য পরস্পরবিরোধী নির্দিষ্ট সংস্করণ: { $version-a } ও { $version-b }
 
-pkg-already-latest = { $package }{ $version } ইতিমধ্যে ইনস্টল করা আছে এবং এটিই সর্বশেষ সংস্করণ
+pkg-already-latest = { $package } { $version } ইতিমধ্যে ইনস্টল করা আছে এবং এটিই সর্বশেষ সংস্করণ
 
 pkg-version-missing = '{ $package }'-এর '{ $version }' সংস্করণ পাওয়া যায়নি
 

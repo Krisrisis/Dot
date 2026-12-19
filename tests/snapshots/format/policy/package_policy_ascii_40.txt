@@ -1,6 +1,6 @@
 +- bash -------------------------------+
-|Installed: 5.3-2ubuntu1               |
-|Candidate: 5.3-2ubuntu3               |
+| Installed: 5.3-2ubuntu1              |
+| Candidate: 5.3-2ubuntu3              |
 +--------------------------------------+
 
 Version table

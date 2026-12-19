@@ -142,7 +142,7 @@ pkg-version-conflict = Conflicting pinned versions for '{ $package }': { $versio
 # Variables:
 #   $package (String) - Package name.
 #   $version (String) - Package version.
-pkg-already-latest = { $package }{ $version } is already installed and at the latest version
+pkg-already-latest = { $package } { $version } is already installed and at the latest version
 pkg-version-missing = Unable to find version '{ $version }' for '{ $package }'
 pkg-cache-missing = Package '{ $package }' not found in cache
 pkg-recorded-version-missing = No recorded version for '{ $package }'

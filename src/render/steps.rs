@@ -348,4 +348,58 @@ mod tests {
 		assert_eq!(wide[2], "");
 		assert!(wide.iter().all(|line| !line.contains('=')));
 	}
+
+	/// Golden sample of every spacing rule used across dot output. Each block
+	/// exercises one row of the spacing table in `README.md`.
+	#[test]
+	fn spacing_conventions_snapshot() {
+		use crate::render::frame::BoxFrame;
+		use crate::render::table::Table;
+		use crate::render::text::Align;
+
+		let mut lines = Vec::new();
+		// emoji + text, step header, substep, status line, stats line.
+		lines.extend(big_heading(
+			Some(StepIcon::Upgrade),
+			"Upgrade (2)",
+			64,
+			GlyphSet::Unicode,
+		));
+		lines.push(step_header(
+			StepIcon::Update,
+			1,
+			6,
+			"Updating Package Lists",
+			GlyphSet::Unicode,
+		));
+		lines.push(substep(1, 6, "Reading package lists"));
+		lines.push(status_line(
+			"OK",
+			"4 packages upgradable, 0 held back",
+			GlyphSet::Unicode,
+		));
+		lines.push(stats_line("Fetched 212 kB in 1s (198 kB/s)"));
+		lines.push(String::new());
+
+		// Table cells keep one blank cell on each side of every value.
+		let mut table = Table::new(["Package", "Version", "Size"], GlyphSet::Unicode)
+			.with_alignments([Align::Left, Align::Right, Align::Right]);
+		table.add_row(["demo", "1.0", "1 kB"]);
+		table.set_widths(&[9, 7, 6]);
+		lines.extend(table.render());
+		lines.push(String::new());
+
+		// Frames use the same one-cell padding as tables, and key/value rows
+		// align every value after the widest label plus one space.
+		let rows = vec![
+			("Package".to_string(), "demo".to_string()),
+			("Installed-Size".to_string(), "1 kB".to_string()),
+		];
+		lines.extend(
+			BoxFrame::key_values("Package Information", &rows, 40, GlyphSet::Unicode).render(),
+		);
+
+		let rendered = format!("{}\n", lines.join("\n"));
+		assert_snapshot("render/spacing_conventions.txt", &rendered);
+	}
 }

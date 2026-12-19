@@ -1,10 +1,10 @@
 [3/6] Reviewing Changes
 
 +- Upgrade (1) ------------------------+
-|demo                                  |
+| demo                                 |
 +--------------------------------------+
 
 +- Summary ----------------------------+
-|Total download size: 2 kB             |
-|Disk space required: 1 kB             |
+| Total download size: 2 kB            |
+| Disk space required: 1 kB            |
 +--------------------------------------+

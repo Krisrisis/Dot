@@ -452,7 +452,7 @@ fn plain_frame_colored(
 	colorize: bool,
 ) -> Vec<String> {
 	let width = width.max(MIN_BOX_WIDTH);
-	let inner_width = width - 2;
+	let inner_width = width.saturating_sub(4);
 	let title = progress_title(state, glyphs);
 	let mut lines = Vec::new();
 
@@ -535,7 +535,7 @@ fn plain_frame_colored(
 		.unwrap_or_default();
 	for (label, value) in extras {
 		let padding = label_width.saturating_sub(display_width(&label)) + 1;
-		lines.push(format!(" {label}:{}{value}", " ".repeat(padding)));
+		lines.push(format!("{label}:{}{value}", " ".repeat(padding)));
 	}
 
 	if let ProgressView::Download { mirrors } = state.view()
@@ -549,7 +549,7 @@ fn plain_frame_colored(
 					|rate| format!("{}/s", state.unit_str(rate)),
 				);
 				lines.push(format!(
-					" {} {}/{} {} {}",
+					"{} {}/{} {} {}",
 					mirror.name(),
 					mirror.active(),
 					mirror.limit(),
@@ -568,10 +568,7 @@ fn plain_frame_colored(
 				.map(MirrorProgress::active)
 				.sum::<usize>();
 			lines.push(ascii_compat(
-				format!(
-					" {}",
-					t!("progress-more-mirrors", "mirrors" => hidden, "connections" => active)
-				),
+				t!("progress-more-mirrors", "mirrors" => hidden, "connections" => active),
 				glyphs,
 			));
 		}
