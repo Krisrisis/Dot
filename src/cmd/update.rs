@@ -11,7 +11,7 @@ use crate::libdot::cache_with_policy;
 use crate::progress::{Progress, ProgressMessage, progress_frame_visible};
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::frame::BoxFrame;
-use crate::render::steps::{StepIcon, big_heading};
+use crate::render::steps::{StepIcon, big_heading, title_with_icon};
 use crate::render::text::{Align, strip_ansi, truncate_with_ellipsis, wrap_to_width};
 use crate::steps::{StepKind, StepOutput, StepSlot, StepTracker};
 use crate::terminal::{poll_exit_event, use_enhanced_ui};
@@ -134,7 +134,7 @@ pub(crate) async fn run_update(config: &Config, slot: Option<StepSlot>) -> Resul
 			},
 			Message::ReleaseInfoChanges { info, reply } => {
 				let decision = release_info_decision(config, &mut progress, &info)
-					.inspect_err(|err| eprintln!("{err}"))
+					.inspect_err(|err| crate::error!("{err}"))
 					.unwrap_or(false);
 				let _ = reply.send(decision);
 			},
@@ -240,10 +240,7 @@ fn render_upgradable_table(
 
 fn render_upgradable_count(count: usize, ctx: &RenderContext) -> Vec<String> {
 	let base = t!("update-upgradable-title");
-	let title = match StepIcon::Upgrade.glyph(ctx.glyphs) {
-		Some(icon) => format!("{icon} {base}"),
-		None => base,
-	};
+	let title = title_with_icon(Some(StepIcon::Upgrade), &base, ctx.glyphs);
 	let command = color::primary!("dot list --upgradable");
 	let message = t!(
 		"update-upgradable",

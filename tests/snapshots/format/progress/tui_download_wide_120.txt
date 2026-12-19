@@ -1,6 +1,6 @@
 ╭────────────────────  ⬇️ (4 / 6) : Downloading Packages  ─────────────────────╮
 │ Last completed: libssl3t64_3.5.1-1_amd64.deb                                 │
-│ [#################             ] 57% 19.9 MB/34.6 MB                         │
+│ [█████████████████░░░░░░░░░░░░░] 57% 19.9 MB/34.6 MB                         │
 │ Packages:  43/80                      Speed:     6.6 MB/s                    │
 │ Remaining: 3s                         Elapsed:   3s                          │
 │ Mirrors                       Connections     Average         State          │

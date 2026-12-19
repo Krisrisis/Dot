@@ -2,6 +2,7 @@
 
 use super::capability::GlyphSet;
 use super::text::{Align, display_width, pad_to_width, truncate_with_ellipsis, wrap_to_width};
+use crate::config::{Theme, color};
 
 /// Smallest frame width that still has room for one content column.
 pub const MIN_BOX_WIDTH: usize = 6;
@@ -113,18 +114,22 @@ impl BoxFrame {
 		let inner_width = width - 2;
 		let (top_left, top_right, bottom_left, bottom_right, horizontal, vertical) = self.glyphs();
 		let mut output = Vec::with_capacity(self.lines.len() + 2);
-		output.push(self.top_border(top_left, top_right, horizontal));
+		let top = self.top_border(top_left, top_right, horizontal);
+		output.push(color::color!(Theme::Secondary, top));
 
 		for line in &self.lines {
 			let fitted = truncate_with_ellipsis(line, inner_width);
 			let padded = pad_to_width(&fitted, inner_width, Align::Left);
-			output.push(format!("{vertical}{padded}{vertical}"));
+			let left = color::color!(Theme::Secondary, vertical);
+			let right = color::color!(Theme::Secondary, vertical);
+			output.push(format!("{left}{padded}{right}"));
 		}
 
-		output.push(format!(
+		let bottom = format!(
 			"{bottom_left}{}{bottom_right}",
 			horizontal.repeat(inner_width)
-		));
+		);
+		output.push(color::color!(Theme::Secondary, bottom));
 		output
 	}
 }

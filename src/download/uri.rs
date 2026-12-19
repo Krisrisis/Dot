@@ -12,12 +12,25 @@ use tokio::sync::mpsc;
 use super::Downloader;
 use super::auth::AuthConf;
 use super::downloader::Message;
-use crate::config::{Theme, color};
+use crate::config::{Config, Paths, Theme, color};
 use crate::download::DomainMap;
 use crate::fs::AsyncFs;
 use crate::hashsum::{self, HashSum};
 use crate::t;
 use crate::util::{DOMAIN, get_pkg_name};
+
+#[derive(Debug)]
+pub(crate) struct HttpStatusFailure {
+	pub status: u16,
+}
+
+impl std::fmt::Display for HttpStatusFailure {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		write!(f, "HTTP status {}", self.status)
+	}
+}
+
+impl std::error::Error for HttpStatusFailure {}
 
 #[derive(Serialize)]
 pub struct Uri {
@@ -185,6 +198,7 @@ impl Uri {
 				"file" => &self.filename
 			)))?;
 
+			let mut mirror_unhealthy = false;
 			while self.retries <= 3 {
 				self.tx.send(Message::Verbose(t!(
 					"download-start",
@@ -212,18 +226,36 @@ impl Uri {
 						return Ok(self);
 					},
 					Err(err) => {
-						// Non fatal errors can continue operation.
+						let status = err
+							.chain()
+							.find_map(|cause| cause.downcast_ref::<HttpStatusFailure>())
+							.map(|failure| failure.status);
+						let protocol_error = err.chain().any(|cause| cause.is::<reqwest::Error>());
+						let deterministic =
+							matches!(status, Some(400 | 401 | 403 | 404 | 405 | 410 | 451));
 						self.retries += 1;
 						self.tx.send(Message::NonFatal {
 							error: err,
 							bytes: self.bytes_downloaded,
 							domain: domain.clone(),
 						})?;
+
+						// Deterministic HTTP errors (for example 403 Forbidden)
+						// will not improve by retrying the same URL. Network
+						// and server failures fail over to the next mirror
+						// immediately.
+						if deterministic || protocol_error || status.is_some() {
+							mirror_unhealthy = true;
+							break;
+						}
 						continue;
 					},
 				}
 			}
 			domains.remove(&domain, &self.filename).await;
+			if mirror_unhealthy {
+				domains.mark_unhealthy(&domain).await;
+			}
 		}
 		self.tx.send(Message::Exit)?;
 		bail!("{}", t!("download-no-uris", "file" => &self.filename))
@@ -253,9 +285,12 @@ impl Uri {
 			.get(&self.client, url)
 			.send()
 			.await
-			.context(t!("download-get"))?
-			.error_for_status()
-			.with_context(|| t!("download-request-failed", "uri" => url))?;
+			.context(t!("download-get"))?;
+		if !response.status().is_success() {
+			let status = response.status().as_u16();
+			return Err(anyhow::Error::new(HttpStatusFailure { status })
+				.context(t!("download-request-failed", "uri" => url)));
+		}
 
 		if self.size == 0
 			&& let Some(size) = response
@@ -323,13 +358,15 @@ impl Uri {
 pub struct UriFilter {
 	mirrors: HashMap<String, String>,
 	pub untrusted: HashSet<String>,
+	preferred: Vec<String>,
 }
 
 impl UriFilter {
-	pub fn new() -> UriFilter {
+	pub fn with_preferred(preferred: Vec<String>) -> UriFilter {
 		UriFilter {
 			mirrors: HashMap::new(),
 			untrusted: HashSet::new(),
+			preferred,
 		}
 	}
 
@@ -348,7 +385,7 @@ impl UriFilter {
 		client: &reqwest::Client,
 		auth: &AuthConf,
 	) -> Result<VecDeque<String>> {
-		let mut filtered = VecDeque::new();
+		let mut candidates: Vec<(String, String, bool)> = Vec::new();
 
 		for vf in version.version_files() {
 			let pf = vf.package_file();
@@ -366,6 +403,7 @@ impl UriFilter {
 			let package_filename = vf.lookup().filename();
 			let archive_base = pf.index_file().archive_uri("");
 			let uri = pf.index_file().archive_uri(&package_filename);
+			let local = uri.starts_with("file:");
 
 			// Any real files should be copied into the Archive directory for
 			// use
@@ -384,12 +422,40 @@ impl UriFilter {
 				};
 
 				if let Some(mirrors) = self.mirrors.get(&location) {
-					add_mirror_uris(mirrors, package_path.trim_start_matches('/'), &mut filtered);
+					let mut expanded = VecDeque::new();
+					add_mirror_uris(mirrors, package_path.trim_start_matches('/'), &mut expanded);
+					for mirror_uri in expanded {
+						candidates.push((archive_base.clone(), mirror_uri, false));
+					}
 					continue;
 				}
 			}
 			// If none of the conditions meet then we just add it to the uris
-			filtered.push_back(uri);
+			candidates.push((archive_base, uri, local));
+		}
+
+		let preferred_active = !self.preferred.is_empty()
+			&& candidates.iter().any(|(base, _, local)| {
+				!local
+					&& self.preferred.iter().any(|preferred| {
+						base.trim_end_matches('/') == preferred.trim_end_matches('/')
+					})
+			});
+		let mut filtered = VecDeque::new();
+		let mut seen = HashSet::new();
+		for (base, uri, local) in candidates {
+			if preferred_active
+				&& !local
+				&& !self
+					.preferred
+					.iter()
+					.any(|preferred| base.trim_end_matches('/') == preferred.trim_end_matches('/'))
+			{
+				continue;
+			}
+			if seen.insert(uri.clone()) {
+				filtered.push_back(uri);
+			}
 		}
 		Ok(filtered)
 	}
@@ -446,6 +512,36 @@ fn mirror_location(uri: &str) -> Option<String> {
 				|| location.starts_with("file:")
 		})
 		.map(str::to_string)
+}
+
+/// Reads the selected URIs from `/etc/apt/sources.list.d/dot.sources` so
+/// package downloads prefer the mirrors chosen by `dot fetch`.
+pub(crate) fn preferred_mirror_bases(config: &Config) -> Vec<String> {
+	let path = config.get_path(&Paths::DotSources);
+	let Ok(data) = std::fs::read_to_string(path) else {
+		return Vec::new();
+	};
+	parse_preferred_bases(&data)
+}
+
+fn parse_preferred_bases(data: &str) -> Vec<String> {
+	let Ok(sections) = rust_apt::tagfile::parse_tagfile(data) else {
+		return Vec::new();
+	};
+	let mut bases = Vec::new();
+	for section in sections {
+		let Some(uris) = section.get("URIs") else {
+			continue;
+		};
+		for uri in uris.split_whitespace() {
+			if (uri.starts_with("http://") || uri.starts_with("https://"))
+				&& !bases.iter().any(|existing| existing == uri)
+			{
+				bases.push(uri.trim_end_matches('/').to_string() + "/");
+			}
+		}
+	}
+	bases
 }
 
 #[cfg(test)]
@@ -512,6 +608,18 @@ mod tests {
 				"https://one/pool/main/z/zstd/zstd_1.5.7%2bdfsg-1_arm64.deb".to_string(),
 				"http://two/pool/main/z/zstd/zstd_1.5.7%2bdfsg-1_arm64.deb".to_string(),
 			])
+		);
+	}
+
+	#[test]
+	fn dot_sources_uris_are_extracted_as_preferred_bases() {
+		let data = "Types: deb\nURIs: https://mirror.example/ubuntu/ http://backup.example/ubuntu\nSuites: noble\nComponents: main\n";
+		assert_eq!(
+			parse_preferred_bases(data),
+			vec![
+				"https://mirror.example/ubuntu/".to_string(),
+				"http://backup.example/ubuntu/".to_string()
+			]
 		);
 	}
 

@@ -10,10 +10,11 @@ use std::time::Instant;
 use anyhow::Result;
 use rust_apt::util::time_str;
 
+use crate::config::color::{self as theme_color, Target};
 use crate::config::{Config, Theme};
 use crate::render::capability::{GlyphSet, OutputMode, progress_plain_context};
 use crate::render::frame::{BoxFrame, MIN_BOX_WIDTH};
-use crate::render::progress::{BAR_WIDTH, progress_metrics};
+use crate::render::progress::{BAR_WIDTH, bar_cells, progress_metrics, progress_percent};
 use crate::render::steps::{StepIcon, step_header};
 use crate::render::text::display_width;
 use crate::t;
@@ -439,7 +440,17 @@ fn bar_width_for(inner_width: usize, reserved: usize) -> usize {
 /// Builds the full plain progress frame for the given state. This is a pure
 /// function so interactive snapshots can be compared after stripping cursor
 /// controls, and non-interactive/ASCII tests can reuse the same source.
+#[cfg(test)]
 pub(crate) fn plain_frame(state: &ProgressState, width: usize, glyphs: GlyphSet) -> Vec<String> {
+	plain_frame_colored(state, width, glyphs, false)
+}
+
+fn plain_frame_colored(
+	state: &ProgressState,
+	width: usize,
+	glyphs: GlyphSet,
+	colorize: bool,
+) -> Vec<String> {
 	let width = width.max(MIN_BOX_WIDTH);
 	let inner_width = width - 2;
 	let title = progress_title(state, glyphs);
@@ -455,12 +466,41 @@ pub(crate) fn plain_frame(state: &ProgressState, width: usize, glyphs: GlyphSet)
 	let rate = transfer.then(|| state.unit_str(state.rate()));
 	let reserved = 4 + 3 + display_width(&total);
 	let bar_width = bar_width_for(inner_width, reserved.min(inner_width.saturating_sub(4)));
-	lines.push(progress_metrics(
-		state.ratio(),
-		bar_width,
-		Some(&total),
-		rate.as_deref(),
-	));
+	if colorize {
+		let (filled, unfilled) = bar_cells(state.ratio(), bar_width);
+		let (filled_glyph, unfilled_glyph) = match glyphs {
+			GlyphSet::Unicode => ("█", "░"),
+			GlyphSet::Ascii => ("#", " "),
+		};
+		let bar = format!(
+			"[{}{}]",
+			theme_color::color_str_with_target(
+				Theme::ProgressFilled,
+				filled_glyph.repeat(filled),
+				Target::Stderr
+			),
+			theme_color::color_str_with_target(
+				Theme::ProgressUnfilled,
+				unfilled_glyph.repeat(unfilled),
+				Target::Stderr
+			),
+		);
+		let mut line = format!("{bar} {}", progress_percent(state.ratio()));
+		line.push(' ');
+		line.push_str(&total);
+		if let Some(rate) = rate.as_deref().filter(|value| !value.is_empty()) {
+			line.push_str(&format!(" ({rate}/s)"));
+		}
+		lines.push(line);
+	} else {
+		lines.push(progress_metrics(
+			state.ratio(),
+			bar_width,
+			Some(&total),
+			rate.as_deref(),
+			glyphs,
+		));
+	}
 
 	let mut extras: Vec<(String, String)> = Vec::new();
 	match state.view() {
@@ -537,7 +577,22 @@ pub(crate) fn plain_frame(state: &ProgressState, width: usize, glyphs: GlyphSet)
 		}
 	}
 
-	BoxFrame::new(title, lines, width, glyphs).render()
+	let rendered = BoxFrame::new(title, lines, width, glyphs).render();
+	if !colorize {
+		return rendered;
+	}
+	let last = rendered.len().saturating_sub(1);
+	rendered
+		.into_iter()
+		.enumerate()
+		.map(|(index, line)| {
+			if index == 0 || index == last {
+				theme_color::color_str_with_target(Theme::Secondary, line, Target::Stderr)
+			} else {
+				line
+			}
+		})
+		.collect()
 }
 
 fn plain_progress_env() -> (bool, GlyphSet, usize) {
@@ -581,7 +636,7 @@ impl PlainProgress {
 	}
 
 	fn frame(&self, state: &ProgressState) -> Vec<String> {
-		plain_frame(state, self.width, self.glyphs)
+		plain_frame_colored(state, self.width, self.glyphs, true)
 	}
 
 	fn clear_frame(&mut self) -> Result<()> {
@@ -944,7 +999,7 @@ mod tests {
 		assert_eq!(rendered.len(), 11);
 		assert!(rendered[0].contains("⬇️ (4 / 6) : Downloading Packages"));
 		assert!(rendered[1].contains("libssl3t64_3.5.1-1_amd64.deb"));
-		assert!(rendered[2].contains("[#"));
+		assert!(rendered[2].contains("[█"));
 		assert!(rendered[2].contains("57%"));
 		assert!(rendered[2].contains("19.9 MB/34.6 MB"));
 		assert!(rendered[3].contains(&format!("{}:", t!("progress-packages"))));
@@ -1095,7 +1150,7 @@ mod tests {
 		assert_eq!(rendered.len(), 5);
 		assert!(rendered[0].contains("🔧 (5 / 6) : Installing Packages"));
 		assert!(rendered[1].contains("Configuring hello"));
-		assert!(rendered[2].contains("[#"));
+		assert!(rendered[2].contains("[█"));
 		assert!(rendered[2].contains("40%"));
 		assert!(rendered[2].contains("40/100"));
 		assert!(rendered[3].contains(&format!("{}:", t!("progress-package"))));
@@ -1332,5 +1387,22 @@ mod tests {
 	fn finished_string_uses_decimal_units_and_semicolon() {
 		let state = frozen_state(ProgressView::Update, 2048, 2048, 2.0);
 		assert_eq!(state.finished_string(), "Fetched 2.0 kB in 2s (1.0 kB/s) ;");
+	}
+	#[test]
+	fn plain_progress_uses_solid_blocks_and_theme_colors_when_enabled() {
+		use crate::config::Switch;
+		use crate::config::color::{Color, ThemePalette, setup_color};
+		let state = frozen_state(ProgressView::Install, 100, 50, 1.0);
+		setup_color(Color::new(Switch::Always, ThemePalette::default()));
+		let lines = super::plain_frame_colored(&state, 60, GlyphSet::Unicode, true);
+		setup_color(Color::default());
+		let joined = lines.join("\n");
+		assert!(joined.contains('█'));
+		assert!(joined.contains('░'));
+		assert!(joined.contains("\x1b["));
+		assert!(!joined.contains("[#"));
+		let ascii = super::plain_frame(&state, 60, GlyphSet::Ascii).join("\n");
+		assert!(ascii.contains("[##"));
+		assert!(!ascii.contains('█'));
 	}
 }

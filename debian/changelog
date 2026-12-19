@@ -1,3 +1,27 @@
+dot (1.9.2) unstable; urgency=medium
+
+  * Render progress bars with solid Unicode blocks (with color) on capable
+    terminals while keeping the ASCII fallback for non-TTY/dumb environments.
+  * Apply the configured theme to headings, step titles, status badges, table
+    headers/borders/rows, frames, progress bars, warnings and errors.
+  * Keep automatic color enabled on real TTYs regardless of locale variables.
+  * Add big headings and emoji titles consistently for list, search, history,
+    install, fetch and tree output, with a mandatory space after every emoji.
+  * Silence legacy configuration/history migration notices; successful root
+    migration and non-root fallback are silent (debug diagnostics only), and
+    running `dot` without a subcommand no longer triggers history migration.
+  * Aggregate and deduplicate download errors, show an actionable mirror/network
+    hint, fail over unhealthy mirrors automatically, and prefer the mirrors
+    selected by `dot fetch` from dot.sources.
+  * Integrate the dependency analysis step into transaction step plans
+    (install/upgrade/remove/autoremove/download-only) using APT cache/depcache
+    data and the shared tree renderer; report missing cache/target/version data
+    explicitly instead of skipping silently.
+  * Prefer HTTPS Ubuntu mirrors during fetch health scoring and normalize mirror
+    URIs written to dot.sources.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 12:00:00 +0800
+
 dot (0.19.1) unstable; urgency=medium
 
   * Add `dot tree` dependency graph analysis with cycle detection, status

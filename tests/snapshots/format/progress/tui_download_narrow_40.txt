@@ -1,6 +1,6 @@
 ╭  ⬇️ (4 / 6) : Downloading Packages  ─╮
 │ Last completed: libssl3t64_3.5.1-1_a │
-│ [########        ] 50% 1.0 MB/2.1 MB │
+│ [████████░░░░░░░░] 50% 1.0 MB/2.1 MB │
 │ Packages:  43/80  Speed:     524.... │
 │ Remaining: 2s     Elapsed:   2s      │
 │ Mirrors        Active  State         │

@@ -11,6 +11,7 @@ define_modules!(
 	show, policy, update, upgrade, history, fetch, clean, list, tree
 );
 
+pub(crate) use tree::transaction_dependency_lines;
 pub(crate) use update::{report_upgradable, run_update};
 
 pub mod install;
@@ -36,7 +37,7 @@ use crate::config::{Config, color, keys};
 pub use crate::libdot::Operation;
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::frame::BoxFrame;
-use crate::render::steps::{StepIcon, big_heading};
+use crate::render::steps::{StepIcon, big_heading, title_with_icon};
 use crate::render::text::Align;
 use crate::render::tree::{TreeNode, render_tree_width};
 use crate::util::URL;
@@ -122,10 +123,7 @@ pub(crate) fn render_show_document(
 	dependencies: &[ShowDependency],
 	ctx: &RenderContext,
 ) -> Vec<String> {
-	let title = match StepIcon::Package.glyph(ctx.glyphs) {
-		Some(icon) => format!("{icon} {package}"),
-		None => package.to_string(),
-	};
+	let title = title_with_icon(Some(StepIcon::Package), package, ctx.glyphs);
 	let mut lines = BoxFrame::key_values(title, fields, ctx.width, ctx.glyphs).render();
 	if !dependencies.is_empty() {
 		lines.push(String::new());
@@ -177,6 +175,13 @@ pub(crate) fn render_list_document(
 		headers.push(t!("list-summary"));
 	}
 	let alignments = vec![Align::Left; headers.len()];
+	let mut lines = big_heading(
+		Some(StepIcon::Package),
+		&t!("list-title"),
+		ctx.width,
+		ctx.glyphs,
+	);
+	lines.push(String::new());
 	let mut table = table::get_table_with(&headers, &alignments, ctx.glyphs, ctx.width);
 	for row in rows {
 		let mut cells = vec![
@@ -190,7 +195,8 @@ pub(crate) fn render_list_document(
 		}
 		table.add_row(cells);
 	}
-	table.render()
+	lines.extend(table.render());
+	lines
 }
 
 pub(crate) struct ShowVersion<'a> {

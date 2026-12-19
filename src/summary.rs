@@ -12,7 +12,7 @@ use crate::libdot::{DotCache, Operation, PackageKey, PackageTransition, package_
 use crate::progress::progress_frame_visible;
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::frame::BoxFrame;
-use crate::render::steps::{StepIcon, big_heading, operation_icon, status_line};
+use crate::render::steps::{StepIcon, big_heading, operation_icon, status_line, title_with_icon};
 use crate::render::text::{Align, display_width, truncate_with_ellipsis, wrap_to_width};
 use crate::steps::{StepKind, StepOutput, StepPlan, StepSlot, StepTracker};
 use crate::terminal::{TerminalGuard, use_fullscreen_ui};
@@ -122,10 +122,7 @@ fn summary_ready_line(ctx: &RenderContext, count: usize) -> String {
 
 fn operation_title(operation: Operation, count: usize, ctx: &RenderContext) -> String {
 	let title = format!("{} ({count})", operation.label());
-	match operation_icon(operation).glyph(ctx.glyphs) {
-		Some(icon) => format!("{icon} {title}"),
-		None => title,
-	}
+	title_with_icon(Some(operation_icon(operation)), &title, ctx.glyphs)
 }
 
 fn render_empty_summary(ctx: &RenderContext) -> Vec<String> {
@@ -151,10 +148,7 @@ fn render_size_summary(
 			format!("{label}:{}{value}", " ".repeat(padding))
 		})
 		.collect::<Vec<_>>();
-	let title = match StepIcon::Summary.glyph(ctx.glyphs) {
-		Some(icon) => format!("{icon} {}", t!("summary-title")),
-		None => t!("summary-title"),
-	};
+	let title = title_with_icon(Some(StepIcon::Summary), &t!("summary-title"), ctx.glyphs);
 	BoxFrame::new(title, content, ctx.width, ctx.glyphs).render()
 }
 
@@ -489,12 +483,8 @@ pub(crate) async fn commit_with_display_rows(
 	check_protected(config, &pkgs)?;
 	check_unattended_safety(config, &pkgs)?;
 
-	if pkgs.is_empty() {
-		if pkg_set.is_empty() {
-			println!("{}", t!("summary-nothing"));
-		} else {
-			print_readonly_summary(&cache, config, &pkg_set, tracker);
-		}
+	if pkgs.is_empty() && pkg_set.is_empty() {
+		println!("{}", t!("summary-nothing"));
 		run_scripts(config, "APT::Install::Post-Invoke-Success")?;
 		return Ok(());
 	}
@@ -506,6 +496,28 @@ pub(crate) async fn commit_with_display_rows(
 	}
 
 	let print_uris = config.get_bool("print_uris", false);
+	if let Some(slot) = tracker.advance(StepKind::Dependency) {
+		let output = StepOutput::from_config(config);
+		output.header(slot, slot.index > 1, true);
+		let ctx = plain_stdout_context(config.color_mode(), false);
+		let extra_names = pkg_set
+			.values()
+			.flatten()
+			.map(|package| package.name.clone())
+			.collect::<Vec<_>>();
+		for line in
+			crate::cmd::transaction_dependency_lines(&cache, config, &pkgs, &extra_names, &ctx)
+		{
+			println!("{line}");
+		}
+	}
+
+	if pkgs.is_empty() {
+		print_readonly_summary(&cache, config, &pkg_set, tracker);
+		run_scripts(config, "APT::Install::Post-Invoke-Success")?;
+		return Ok(());
+	}
+
 	if !print_uris && !crate::summary::display_summary(&cache, config, &pkg_set, tracker).await? {
 		bail!("{}", t!("prompt-refused"));
 	};
@@ -649,7 +661,9 @@ mod tests {
 	use crate::render::text::display_width;
 
 	fn normal_review() -> Option<StepSlot> {
-		StepTracker::new(StepPlan::transaction(false, false, false)).advance(StepKind::Review)
+		let mut tracker = StepTracker::new(StepPlan::transaction(false, false, false));
+		tracker.advance(StepKind::Dependency);
+		tracker.advance(StepKind::Review)
 	}
 
 	fn transition(name: &str, operation: Operation) -> PackageTransition {
@@ -805,7 +819,7 @@ mod tests {
 			SummaryDisk::Required(4_000_000),
 			normal_review(),
 		);
-		assert!(lines[0].contains("📦 (1 / 4) : Reviewing Changes"));
+		assert!(lines[0].contains("📦 (2 / 5) : Reviewing Changes"));
 		assert!(lines.iter().any(|line| line.contains("⬆️ Upgrade (2)")));
 		assert!(lines.iter().any(|line| line.contains("📦 Install (1)")));
 		assert!(lines.iter().any(|line| line.contains("🗑️ Remove (1)")));
@@ -867,7 +881,7 @@ mod tests {
 			normal_review(),
 		);
 		assert!(wide.iter().all(|line| display_width(line) <= 120));
-		assert!(wide[0].contains("📦 (1 / 4) : Reviewing Changes"));
+		assert!(wide[0].contains("📦 (2 / 5) : Reviewing Changes"));
 		assert!(wide.iter().any(|line| line == &"=".repeat(120)));
 		assert_snapshot(
 			"summary/full_wide_120_unicode.txt",
@@ -963,7 +977,7 @@ mod tests {
 			SummaryDisk::Freed(512_000),
 			normal_review(),
 		);
-		assert!(lines[0].contains("📦 (1 / 4) : Reviewing Changes"));
+		assert!(lines[0].contains("📦 (2 / 5) : Reviewing Changes"));
 		let rendered = format!("{}\n", lines.join("\n"));
 		assert!(rendered.contains("⬆️ Upgrade (2)"));
 		assert!(rendered.contains("kept-pkg"));
@@ -1004,7 +1018,7 @@ mod tests {
 			normal_review(),
 		);
 		let rendered = format!("{}\n", lines.join("\n"));
-		assert!(rendered.contains("📦 (1 / 4) : Reviewing Changes"));
+		assert!(rendered.contains("📦 (2 / 5) : Reviewing Changes"));
 		assert!(rendered.contains(&t!("summary-nothing")));
 		assert_snapshot("summary/empty_80_unicode.txt", &rendered);
 	}
@@ -1019,6 +1033,7 @@ mod tests {
 		let sets = borrowed_sets(&owned);
 		let mut tracker = StepTracker::new(StepPlan::transaction(true, false, false));
 		assert!(tracker.advance(StepKind::Update).is_some());
+		assert!(tracker.advance(StepKind::Dependency).is_some());
 		let review = tracker.advance(StepKind::Review);
 
 		let ctx = summary_context(true, 80);
@@ -1031,7 +1046,7 @@ mod tests {
 			SummaryDisk::Required(1024),
 			review,
 		);
-		assert_eq!(lines[0], "📦 (2 / 5) : Reviewing Changes");
+		assert_eq!(lines[0], "📦 (3 / 6) : Reviewing Changes");
 		assert_eq!(lines[1], "");
 		assert!(lines.iter().all(|line| display_width(line) <= 80));
 		assert_snapshot(
@@ -1049,7 +1064,7 @@ mod tests {
 			SummaryDisk::Required(1024),
 			review,
 		);
-		assert_eq!(ascii[0], "[2/5] Reviewing Changes");
+		assert_eq!(ascii[0], "[3/6] Reviewing Changes");
 		assert!(ascii.iter().all(|line| display_width(line) <= 40));
 		assert_snapshot(
 			"summary/upgrade_review_ascii_40.txt",

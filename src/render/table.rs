@@ -2,6 +2,7 @@
 
 use super::capability::GlyphSet;
 use super::text::{Align, display_width, fit_to_width};
+use crate::config::{Theme, color};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Table {
@@ -131,20 +132,28 @@ impl Table {
 		format!("{left}{}{right}", segments.join(middle))
 	}
 
-	fn row_line(&self, cells: &[String], widths: &[usize]) -> String {
+	fn row_line(&self, cells: &[String], widths: &[usize], theme: Option<Theme>) -> String {
 		let vertical = match self.glyphs {
 			GlyphSet::Unicode => "│",
 			GlyphSet::Ascii => "|",
 		};
+		let border = color::color!(Theme::Secondary, vertical);
 		let mut line = String::new();
-		line.push_str(vertical);
+		line.push_str(&border);
 		for (index, width) in widths.iter().enumerate() {
 			let cell = cells.get(index).map(String::as_str).unwrap_or("");
 			let fitted = fit_to_width(cell, *width, self.alignments[index]);
+			let styled = if fitted.contains('\x1b') {
+				fitted
+			} else if let Some(theme) = theme {
+				color::color!(theme, fitted)
+			} else {
+				fitted
+			};
 			line.push(' ');
-			line.push_str(&fitted);
+			line.push_str(&styled);
 			line.push(' ');
-			line.push_str(vertical);
+			line.push_str(&border);
 		}
 		line
 	}
@@ -155,13 +164,23 @@ impl Table {
 		}
 		let widths = self.fitted_widths();
 		let mut lines = Vec::with_capacity(self.rows.len() + 4);
-		lines.push(self.border(BorderKind::Top, &widths));
-		lines.push(self.row_line(&self.headers, &widths));
-		lines.push(self.border(BorderKind::Middle, &widths));
-		for row in &self.rows {
-			lines.push(self.row_line(row, &widths));
+		lines.push(color::color!(
+			Theme::Secondary,
+			self.border(BorderKind::Top, &widths)
+		));
+		lines.push(self.row_line(&self.headers, &widths, Some(Theme::Primary)));
+		lines.push(color::color!(
+			Theme::Secondary,
+			self.border(BorderKind::Middle, &widths)
+		));
+		for (index, row) in self.rows.iter().enumerate() {
+			let theme = if index % 2 == 0 { Theme::Regular } else { Theme::Secondary };
+			lines.push(self.row_line(row, &widths, Some(theme)));
 		}
-		lines.push(self.border(BorderKind::Bottom, &widths));
+		lines.push(color::color!(
+			Theme::Secondary,
+			self.border(BorderKind::Bottom, &widths)
+		));
 		lines
 	}
 }
@@ -286,5 +305,24 @@ mod tests {
 		let empty = Table::new(Vec::<String>::new(), GlyphSet::Unicode);
 		assert!(empty.render().is_empty());
 		assert_eq!(empty.total_width(), 0);
+	}
+
+	#[test]
+	fn table_applies_theme_colors_when_color_enabled() {
+		use crate::config::Switch;
+		use crate::config::color::{Color, ThemePalette, setup_color};
+		setup_color(Color::new(Switch::Always, ThemePalette::default()));
+		let mut table = Table::new(["Name", "Value"], GlyphSet::Unicode);
+		table.add_row(["demo", "1.0"]);
+		let lines = table.render();
+		setup_color(Color::default());
+		assert!(lines[0].contains('\x1b'));
+		assert!(lines[1].contains('\x1b'));
+		assert!(lines[3].contains('\x1b'));
+		assert!(
+			lines
+				.iter()
+				.all(|line| display_width(line) == table.total_width())
+		);
 	}
 }

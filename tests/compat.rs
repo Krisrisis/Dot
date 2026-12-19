@@ -17,7 +17,7 @@ fn temp_dir(label: &str) -> PathBuf {
 }
 
 #[test]
-fn legacy_history_env_falls_back_with_deprecation_warning() {
+fn legacy_history_env_falls_back_silently() {
 	let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
 	let legacy_history = temp_dir("legacy-history-env");
 	let output = Command::new(env!("CARGO_BIN_EXE_dot"))
@@ -43,9 +43,7 @@ fn legacy_history_env_falls_back_with_deprecation_warning() {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	let stderr = String::from_utf8(output.stderr).expect("stderr utf8");
-	assert!(stderr.contains("NALA_HISTORY_DIR is deprecated"));
-	assert!(stderr.contains("DOT_HISTORY_DIR"));
-	assert!(!stderr.contains('\x1b'));
+	assert!(stderr.is_empty(), "legacy env must not warn: {stderr}");
 	let stdout = String::from_utf8(output.stdout).expect("stdout utf8");
 	assert!(!stdout.contains('\x1b'));
 	fs::remove_dir_all(legacy_history).unwrap();
@@ -78,4 +76,26 @@ fn broken_config_error_is_plain_and_not_colored_with_control_sequences() {
 	assert!(stderr.contains("unknown_field"));
 	assert!(stderr.contains("Error"));
 	fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn dot_without_arguments_prints_help_without_history_migration_noise() {
+	let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+	let legacy_history = temp_dir("no-args-history");
+	let output = Command::new(env!("CARGO_BIN_EXE_dot"))
+		.current_dir(&root)
+		.args(["--config", root.join("dot.conf").to_str().unwrap()])
+		.env_remove("DOT_HISTORY_DIR")
+		.env("NALA_HISTORY_DIR", &legacy_history)
+		.env("LC_ALL", "C.UTF-8")
+		.env("LANG", "C.UTF-8")
+		.env("TERM", "dumb")
+		.env("NO_COLOR", "1")
+		.output()
+		.expect("run dot without arguments");
+	let stderr = String::from_utf8(output.stderr).expect("stderr utf8");
+	assert!(stderr.is_empty(), "unexpected stderr: {stderr}");
+	let stdout = String::from_utf8(output.stdout).expect("stdout utf8");
+	assert!(stdout.contains("Usage: dot"));
+	fs::remove_dir_all(legacy_history).unwrap();
 }

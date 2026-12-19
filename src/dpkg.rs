@@ -158,7 +158,7 @@ pub fn run_install(
 			})();
 
 			if let Err(err) = child_result {
-				eprintln!("{}", t!("dpkg-child-failed", "error" => format!("{err:?}")));
+				crate::error!("{}", t!("dpkg-child-failed", "error" => format!("{err:?}")));
 				std::process::exit(1);
 			}
 
@@ -839,6 +839,7 @@ mod tests {
 			(GlyphSet::Ascii, "dpkg/install_phase_ascii.txt"),
 		] {
 			let mut tracker = StepTracker::new(StepPlan::transaction(false, false, false));
+			tracker.advance(StepKind::Dependency).unwrap();
 			tracker.advance(StepKind::Review).unwrap();
 			tracker.advance(StepKind::Download).unwrap();
 			let install = tracker.advance(StepKind::Install).unwrap();

@@ -240,7 +240,11 @@ impl<'a> SummaryTab<'a> {
 			disk_space,
 			i: 0,
 			tabs: Operation::to_vec(),
-			title: t!("tui-upgrade-title"),
+			title: format!(
+				"{} {}",
+				operation_icon(Operation::Upgrade).unicode(),
+				t!("tui-upgrade-title")
+			),
 			help: summary_help(true),
 			confirm_enabled: true,
 			tab_titles: Vec::new(),
@@ -266,7 +270,11 @@ impl<'a> SummaryTab<'a> {
 			disk_space: None,
 			i: 0,
 			tabs: Operation::to_vec(),
-			title: t!("tui-history-title"),
+			title: format!(
+				"{} {}",
+				operation_icon(Operation::Held).unicode(),
+				t!("tui-history-title")
+			),
 			help: summary_help(false),
 			confirm_enabled: false,
 			tab_titles: Vec::new(),

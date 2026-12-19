@@ -119,7 +119,7 @@ pub(crate) fn load_config_from_paths(
 	Ok((Config::default(), None))
 }
 
-fn print_history_notice(notice: &paths::HistoryNotice) {
+fn print_history_notice(notice: &paths::HistoryNotice, debug: bool) {
 	let message = match notice {
 		paths::HistoryNotice::Migrated { from, to } => crate::t!(
 			"history-legacy-migrated",
@@ -145,7 +145,9 @@ fn print_history_notice(notice: &paths::HistoryNotice) {
 			"path" => path.clone()
 		),
 	};
-	eprintln!("{message}");
+	if debug {
+		eprintln!("{message}");
+	}
 }
 
 /// Parse CLI, resolve the config path, and load it. Built-in defaults are used
@@ -159,7 +161,9 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 		Path::new(DEFAULT_CONFIG_PATH),
 		Path::new(LEGACY_CONFIG_PATH),
 	)?;
-	if let Some(path) = legacy_config {
+	if let Some(path) = legacy_config
+		&& derived.debug
+	{
 		eprintln!(
 			"{}",
 			crate::t!(
@@ -172,6 +176,13 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 
 	if args.value_source("color") == Some(ValueSource::CommandLine) {
 		config.set_color_switch(derived.color.into());
+	}
+
+	// `dot` without a subcommand only prints help. Do not touch history
+	// storage or migrate legacy files in that case.
+	if derived.command.is_none() {
+		config.set_history_dir(paths::DEFAULT_HISTORY_DIR.to_string());
+		return Ok((derived, config));
 	}
 
 	let dot_env = std::env::var("DOT_HISTORY_DIR").ok();
@@ -189,7 +200,7 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 	);
 	config.set_history_dir(history_dir.to_string_lossy().into_owned());
 	for notice in &notices {
-		print_history_notice(notice);
+		print_history_notice(notice, derived.debug);
 	}
 
 	Ok((derived, config))

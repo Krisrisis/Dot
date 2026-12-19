@@ -1,7 +1,7 @@
-[3/4] Installing Packages
+[4/5] Installing Packages
 
 [Ready] Installing Packages ,
 [OK] demo 1.0 (unpacked) ,
 [OK] demo 1.0 (configured) ,
 
-[4/4] All Done.
+[5/5] All Done.

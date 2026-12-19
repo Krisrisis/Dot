@@ -11,6 +11,10 @@ use crate::render::steps::status_line;
 use crate::render::text::truncate_with_ellipsis;
 use crate::{debug, t};
 
+fn normalize_mirror_url(url: &str) -> String {
+	if url.ends_with('/') { url.to_string() } else { format!("{url}/") }
+}
+
 async fn check_non_free(
 	config: &Config,
 	chosen: &[String],
@@ -31,7 +35,10 @@ async fn check_non_free(
 	for url in chosen.iter() {
 		set.spawn(
 			client
-				.get(format!("{url}/dists/{release}/non-free-firmware/"))
+				.get(format!(
+					"{}dists/{release}/non-free-firmware/",
+					normalize_mirror_url(url)
+				))
 				.send(),
 		);
 	}
@@ -84,7 +91,7 @@ pub(super) async fn write_dot_sources(
 		if i > 0 {
 			dot_sources += "      ";
 		}
-		dot_sources += &format!("{mirror}\n");
+		dot_sources += &format!("{}\n", normalize_mirror_url(mirror));
 	}
 	dot_sources += &format!("Suites: {release}\n");
 	dot_sources += &format!(
@@ -122,6 +129,18 @@ mod tests {
 			width: Some(width),
 		}
 		.resolve()
+	}
+
+	#[test]
+	fn mirror_urls_are_normalized_with_trailing_slash() {
+		assert_eq!(
+			normalize_mirror_url("https://mirror.example/ubuntu"),
+			"https://mirror.example/ubuntu/"
+		);
+		assert_eq!(
+			normalize_mirror_url("https://mirror.example/ubuntu/"),
+			"https://mirror.example/ubuntu/"
+		);
 	}
 
 	#[test]

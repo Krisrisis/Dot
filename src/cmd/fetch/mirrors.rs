@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use reqwest::Client;
-use rust_apt::tagfile::{parse_tagfile, TagSection};
+use rust_apt::tagfile::{TagSection, parse_tagfile};
 use tokio::time::Duration;
 
 use crate::config::Config;
@@ -22,18 +22,13 @@ pub(super) async fn fetch_mirrors(
 	match distro {
 		"debian" => {
 			let arches = config.apt.get_architectures();
-			fetch_tagfile_mirrors(
-				&client,
-				DEBIAN_MIRRORS_URL,
-				countries,
-				|section| debian_url(section, &arches),
-			)
+			fetch_tagfile_mirrors(&client, DEBIAN_MIRRORS_URL, countries, |section| {
+				debian_url(section, &arches)
+			})
 			.await
 		},
 		"ubuntu" => fetch_ubuntu_mirrors(config, countries, &client).await,
-		"devuan" => {
-			fetch_tagfile_mirrors(&client, DEVUAN_MIRRORS_URL, countries, devuan_url).await
-		},
+		"devuan" => fetch_tagfile_mirrors(&client, DEVUAN_MIRRORS_URL, countries, devuan_url).await,
 		_ => Ok(HashSet::new()),
 	}
 }
@@ -66,7 +61,9 @@ async fn fetch_ubuntu_mirrors(
 			}
 		}
 
-		next = response["next_collection_link"].as_str().map(str::to_string);
+		next = response["next_collection_link"]
+			.as_str()
+			.map(str::to_string);
 	}
 
 	Ok(net_select)
@@ -150,9 +147,9 @@ fn ubuntu_url(
 		}
 	}
 
-	let url = mirror["http_base_url"]
+	let url = mirror["https_base_url"]
 		.as_str()
-		.or_else(|| mirror["https_base_url"].as_str())
+		.or_else(|| mirror["http_base_url"].as_str())
 		.or_else(|| mirror["base_url"].as_str())?;
 	let is_ports = url.contains("ubuntu-ports");
 

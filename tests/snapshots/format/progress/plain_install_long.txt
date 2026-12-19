@@ -1,6 +1,6 @@
 ╭─ 🔧 (5 / 6) : Installing Packages ───────────────────────────────────────────╮
 │Status: Configuring dot-progress-very-long-package-name-that-keeps-going-an...│
-│[#############                 ] 43% 43/100                                   │
+│[█████████████░░░░░░░░░░░░░░░░░] 43% 43/100                                   │
 │ Package: dot-progress-very-long-package-name-that-keeps-going-and-going-an...│
 │ Elapsed: 7s                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯

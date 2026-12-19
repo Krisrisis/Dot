@@ -6,7 +6,7 @@
 
 use std::io::{self, Write};
 
-use crate::config::Config;
+use crate::config::{Config, Theme, color};
 use crate::progress::ProgressStep;
 use crate::render::capability::{GlyphSet, plain_stdout_context};
 use crate::render::steps::{StepIcon, step_header};
@@ -16,6 +16,7 @@ use crate::t;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepKind {
 	Update,
+	Dependency,
 	Review,
 	Download,
 	Install,
@@ -26,6 +27,7 @@ impl StepKind {
 	pub fn icon(self) -> StepIcon {
 		match self {
 			Self::Update => StepIcon::Update,
+			Self::Dependency => StepIcon::Tree,
 			Self::Review => StepIcon::Package,
 			Self::Download => StepIcon::Download,
 			Self::Install => StepIcon::Install,
@@ -36,6 +38,7 @@ impl StepKind {
 	pub fn title(self) -> String {
 		match self {
 			Self::Update => t!("progress-update-title"),
+			Self::Dependency => t!("tree-analyzing"),
 			Self::Review => t!("summary-step-title"),
 			Self::Download => t!("progress-download-title"),
 			Self::Install => t!("progress-install-title"),
@@ -95,6 +98,7 @@ impl StepPlan {
 			steps.push(StepKind::Update);
 		}
 		if !print_uris {
+			steps.push(StepKind::Dependency);
 			steps.push(StepKind::Review);
 			steps.push(StepKind::Download);
 			if !download_only {
@@ -176,7 +180,10 @@ impl StepOutput {
 		if leading_blank {
 			println!();
 		}
-		println!("{}", self.fitted_header(slot));
+		println!(
+			"{}",
+			color::color!(Theme::Primary, self.fitted_header(slot))
+		);
 		if trailing_blank {
 			println!();
 		}
@@ -196,7 +203,10 @@ impl StepOutput {
 		if slot.index > 1 {
 			println!();
 		}
-		println!("{}", self.fitted_header(slot));
+		println!(
+			"{}",
+			color::color!(Theme::Primary, self.fitted_header(slot))
+		);
 		let _ = io::stdout().flush();
 	}
 }
@@ -228,28 +238,31 @@ mod tests {
 				.map(|slot| (slot.kind, slot.index, slot.total))
 				.collect::<Vec<_>>(),
 			vec![
-				(StepKind::Review, 1, 4),
-				(StepKind::Download, 2, 4),
-				(StepKind::Install, 3, 4),
-				(StepKind::Done, 4, 4),
+				(StepKind::Dependency, 1, 5),
+				(StepKind::Review, 2, 5),
+				(StepKind::Download, 3, 5),
+				(StepKind::Install, 4, 5),
+				(StepKind::Done, 5, 5),
 			]
 		);
 		assert_eq!(
 			slot_texts(&slots, GlyphSet::Unicode),
 			vec![
-				"📦 (1 / 4) : Reviewing Changes",
-				"⬇️ (2 / 4) : Downloading Packages",
-				"🔧 (3 / 4) : Installing Packages",
-				"✅ (4 / 4) : All Done.",
+				"🌳 (1 / 5) : Analyzing Dependency Tree",
+				"📦 (2 / 5) : Reviewing Changes",
+				"⬇️ (3 / 5) : Downloading Packages",
+				"🔧 (4 / 5) : Installing Packages",
+				"✅ (5 / 5) : All Done.",
 			]
 		);
 		assert_eq!(
 			slot_texts(&slots, GlyphSet::Ascii),
 			vec![
-				"[1/4] Reviewing Changes",
-				"[2/4] Downloading Packages",
-				"[3/4] Installing Packages",
-				"[4/4] All Done.",
+				"[1/5] Analyzing Dependency Tree",
+				"[2/5] Reviewing Changes",
+				"[3/5] Downloading Packages",
+				"[4/5] Installing Packages",
+				"[5/5] All Done.",
 			]
 		);
 	}
@@ -263,22 +276,29 @@ mod tests {
 				.map(|slot| (slot.kind, slot.index, slot.total))
 				.collect::<Vec<_>>(),
 			vec![
-				(StepKind::Update, 1, 5),
-				(StepKind::Review, 2, 5),
-				(StepKind::Download, 3, 5),
-				(StepKind::Install, 4, 5),
-				(StepKind::Done, 5, 5),
+				(StepKind::Update, 1, 6),
+				(StepKind::Dependency, 2, 6),
+				(StepKind::Review, 3, 6),
+				(StepKind::Download, 4, 6),
+				(StepKind::Install, 5, 6),
+				(StepKind::Done, 6, 6),
 			]
 		);
 		assert_eq!(
 			slots[0].header(GlyphSet::Unicode),
-			"🔄 (1 / 5) : Updating Package Lists"
+			"🔄 (1 / 6) : Updating Package Lists"
 		);
 		assert_eq!(
-			slots[1].header(GlyphSet::Unicode),
-			"📦 (2 / 5) : Reviewing Changes"
+			slots[2].header(GlyphSet::Unicode),
+			"📦 (3 / 6) : Reviewing Changes"
 		);
-		assert_eq!(slots[4].header(GlyphSet::Unicode), "✅ (5 / 5) : All Done.");
+		assert_eq!(slots[5].header(GlyphSet::Unicode), "✅ (6 / 6) : All Done.");
+	}
+
+	#[test]
+	fn step_plan_dependency_step_explains_its_title_and_icon() {
+		assert_eq!(StepKind::Dependency.icon(), StepIcon::Tree);
+		assert_eq!(StepKind::Dependency.title(), t!("tree-analyzing"));
 	}
 
 	#[test]
@@ -303,17 +323,24 @@ mod tests {
 		let plan = StepPlan::transaction(false, true, false);
 		assert_eq!(
 			plan.steps(),
-			&[StepKind::Review, StepKind::Download, StepKind::Done]
+			&[
+				StepKind::Dependency,
+				StepKind::Review,
+				StepKind::Download,
+				StepKind::Done
+			]
 		);
 		let mut tracker = StepTracker::new(plan);
+		let dependency = tracker.advance(StepKind::Dependency).unwrap();
 		let review = tracker.advance(StepKind::Review).unwrap();
 		let download = tracker.advance(StepKind::Download).unwrap();
-		assert_eq!((review.index, review.total), (1, 3));
-		assert_eq!((download.index, download.total), (2, 3));
+		assert_eq!((dependency.index, dependency.total), (1, 4));
+		assert_eq!((review.index, review.total), (2, 4));
+		assert_eq!((download.index, download.total), (3, 4));
 		assert_eq!(tracker.advance(StepKind::Install), None);
 		let done = tracker.advance(StepKind::Done).unwrap();
-		assert_eq!((done.index, done.total), (3, 3));
-		assert_eq!(done.header(GlyphSet::Unicode), "✅ (3 / 3) : All Done.");
+		assert_eq!((done.index, done.total), (4, 4));
+		assert_eq!(done.header(GlyphSet::Unicode), "✅ (4 / 4) : All Done.");
 	}
 
 	#[test]
@@ -321,7 +348,7 @@ mod tests {
 		let mut tracker = StepTracker::new(StepPlan::transaction(false, false, false));
 		assert_eq!(tracker.started(), 0);
 		assert_eq!(tracker.advance(StepKind::Done), None);
-		assert_eq!(tracker.next_kind(), Some(StepKind::Review));
+		assert_eq!(tracker.next_kind(), Some(StepKind::Dependency));
 		assert!(!tracker.is_finished());
 	}
 
@@ -352,15 +379,17 @@ mod tests {
 	#[test]
 	fn step_plan_failure_stops_before_done() {
 		let mut tracker = StepTracker::new(StepPlan::transaction(false, false, false));
+		tracker.advance(StepKind::Dependency).unwrap();
 		tracker.advance(StepKind::Review).unwrap();
 		tracker.advance(StepKind::Download).unwrap();
 		// Download failed: Install is still pending and Done cannot be
 		// announced.
 		assert_eq!(tracker.next_kind(), Some(StepKind::Install));
 		assert_eq!(tracker.advance(StepKind::Done), None);
-		assert_eq!(tracker.started(), 2);
+		assert_eq!(tracker.started(), 3);
 
 		let mut tracker = StepTracker::new(StepPlan::transaction(false, false, false));
+		tracker.advance(StepKind::Dependency).unwrap();
 		tracker.advance(StepKind::Review).unwrap();
 		tracker.advance(StepKind::Download).unwrap();
 		tracker.advance(StepKind::Install).unwrap();
@@ -372,14 +401,15 @@ mod tests {
 	#[test]
 	fn step_plan_confirmation_refusal_stops_after_review() {
 		let mut tracker = StepTracker::new(StepPlan::transaction(false, false, false));
+		tracker.advance(StepKind::Dependency).unwrap();
 		let review = tracker.advance(StepKind::Review).unwrap();
 		assert_eq!(
 			review.header(GlyphSet::Unicode),
-			"📦 (1 / 4) : Reviewing Changes"
+			"📦 (2 / 5) : Reviewing Changes"
 		);
 		assert_eq!(tracker.advance(StepKind::Done), None);
 		assert_eq!(tracker.next_kind(), Some(StepKind::Download));
-		assert_eq!(tracker.started(), 1);
+		assert_eq!(tracker.started(), 2);
 	}
 
 	#[test]
@@ -393,25 +423,28 @@ mod tests {
 				.map(|slot| (slot.kind, slot.index, slot.total))
 				.collect::<Vec<_>>(),
 			vec![
-				(StepKind::Update, 1, 5),
-				(StepKind::Review, 2, 5),
-				(StepKind::Download, 3, 5),
-				(StepKind::Install, 4, 5),
-				(StepKind::Done, 5, 5),
+				(StepKind::Update, 1, 6),
+				(StepKind::Dependency, 2, 6),
+				(StepKind::Review, 3, 6),
+				(StepKind::Download, 4, 6),
+				(StepKind::Install, 5, 6),
+				(StepKind::Done, 6, 6),
 			]
 		);
 
 		// When every upgrade is held/excluded, pkgs is empty and only the
-		// readonly review summary is shown; Download/Install/Done never run.
+		// readonly review summary is shown; Dependency/Download/Install/Done
+		// never run.
 		let mut tracker = StepTracker::new(StepPlan::transaction(true, false, false));
 		tracker.advance(StepKind::Update).unwrap();
+		tracker.advance(StepKind::Dependency).unwrap();
 		let review = tracker.advance(StepKind::Review).unwrap();
 		assert_eq!(
 			review.header(GlyphSet::Unicode),
-			"📦 (2 / 5) : Reviewing Changes"
+			"📦 (3 / 6) : Reviewing Changes"
 		);
 		assert_eq!(tracker.next_kind(), Some(StepKind::Download));
 		assert_eq!(tracker.advance(StepKind::Done), None);
-		assert_eq!(tracker.started(), 2);
+		assert_eq!(tracker.started(), 3);
 	}
 }

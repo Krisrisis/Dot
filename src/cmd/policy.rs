@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::config::{Config, color, keys};
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::frame::BoxFrame;
-use crate::render::steps::StepIcon;
+use crate::render::steps::{StepIcon, title_with_icon};
 use crate::render::text::Align;
 use crate::render::tree::{TreeNode, render_tree_width};
 use crate::{glob, t, table};
@@ -214,10 +214,7 @@ fn strip_label_colon(label: &str) -> String {
 }
 
 fn render_package_policy_doc(policy: &PackagePolicy, ctx: &RenderContext) -> Vec<String> {
-	let title = match StepIcon::Package.glyph(ctx.glyphs) {
-		Some(icon) => format!("{icon} {}", policy.package),
-		None => policy.package.clone(),
-	};
+	let title = title_with_icon(Some(StepIcon::Package), &policy.package, ctx.glyphs);
 	let rows = vec![
 		(
 			strip_label_colon(&t!("policy-installed")),

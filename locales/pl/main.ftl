@@ -656,3 +656,10 @@ tree-metric-depth = Maks. głębokość
 tree-tag-installed = (już zainstalowany)
 tree-tag-suggested = [sugerowany, niezainstalowany]
 tree-tag-cycle = (cykl)
+
+list-title = Pakiety
+download-mirror-error = { $domain }: { $error } (x{ $count })
+download-fail-hint = Pobieranie nie powiodło się. Sprawdź połączenie sieciowe lub ustawienia proxy albo uruchom 'dot fetch', aby wybrać inne lustro.
+tree-error-cache = Pamięć podręczna APT jest niedostępna lub pusta; uruchom 'dot update' i ponów analizę zależności.
+tree-error-targets = Nie można odnaleźć żądanych pakietów w pamięci podręcznej APT; analiza zależności jest niedostępna.
+tree-error-version = Brak wersji kandydującej dla { $package } w pamięci podręcznej APT; analiza zależności jest niedostępna.

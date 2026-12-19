@@ -654,20 +654,8 @@ pub struct Color {
 	theme: ThemePalette,
 }
 
-fn process_locale() -> Option<String> {
-	["LC_ALL", "LC_CTYPE", "LANG"]
-		.iter()
-		.find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
-}
-
-fn auto_color_allowed(tty: bool, term: Option<&str>, locale: Option<&str>) -> bool {
-	if !tty || crate::render::capability::is_dumb_terminal(term) {
-		return false;
-	}
-	match locale {
-		Some(locale) => crate::render::capability::locale_is_utf8(Some(locale)),
-		None => true,
-	}
+fn auto_color_allowed(tty: bool, term: Option<&str>) -> bool {
+	tty && !crate::render::capability::is_dumb_terminal(term)
 }
 
 impl Color {
@@ -679,11 +667,9 @@ impl Color {
 		match self.switch {
 			Switch::Always => true,
 			Switch::Never => false,
-			Switch::Auto => auto_color_allowed(
-				target.is_tty(),
-				std::env::var("TERM").ok().as_deref(),
-				process_locale().as_deref(),
-			),
+			Switch::Auto => {
+				auto_color_allowed(target.is_tty(), std::env::var("TERM").ok().as_deref())
+			},
 		}
 	}
 
@@ -742,25 +728,11 @@ mod tests {
 	}
 
 	#[test]
-	fn auto_color_is_disabled_for_dumb_pipes_and_non_utf8_locales() {
-		assert!(auto_color_allowed(
-			true,
-			Some("xterm-256color"),
-			Some("en_US.UTF-8")
-		));
-		assert!(auto_color_allowed(true, Some("xterm-256color"), None));
-		assert!(!auto_color_allowed(
-			false,
-			Some("xterm-256color"),
-			Some("en_US.UTF-8")
-		));
-		assert!(!auto_color_allowed(true, Some("dumb"), Some("en_US.UTF-8")));
-		assert!(!auto_color_allowed(true, Some("xterm-256color"), Some("C")));
-		assert!(!auto_color_allowed(
-			true,
-			Some("xterm-256color"),
-			Some("POSIX")
-		));
+	fn auto_color_is_disabled_only_for_dumb_pipes() {
+		assert!(auto_color_allowed(true, Some("xterm-256color")));
+		assert!(auto_color_allowed(true, None));
+		assert!(!auto_color_allowed(false, Some("xterm-256color")));
+		assert!(!auto_color_allowed(true, Some("dumb")));
 	}
 
 	#[test]

@@ -650,3 +650,10 @@ tree-metric-depth = Макс. глубина
 tree-tag-installed = (уже установлен)
 tree-tag-suggested = [предложен, не установлен]
 tree-tag-cycle = (цикл)
+
+list-title = Пакеты
+download-mirror-error = { $domain }: { $error } (x{ $count })
+download-fail-hint = Не удалось загрузить. Проверьте сетевое подключение или настройки прокси, либо выполните 'dot fetch', чтобы выбрать другое зеркало.
+tree-error-cache = Кэш APT недоступен или пуст; выполните 'dot update' и повторите анализ зависимостей.
+tree-error-targets = Не удалось найти запрошенные пакеты в кэше APT; анализ зависимостей недоступен.
+tree-error-version = В кэше APT нет доступной версии-кандидата для { $package }; анализ зависимостей недоступен.

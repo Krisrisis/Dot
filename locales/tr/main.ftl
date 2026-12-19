@@ -648,3 +648,10 @@ tree-metric-depth = En yüksek derinlik
 tree-tag-installed = (zaten kurulu)
 tree-tag-suggested = [önerilen, kurulu değil]
 tree-tag-cycle = (döngü)
+
+list-title = Paketler
+download-mirror-error = { $domain }: { $error } (x{ $count })
+download-fail-hint = İndirme başarısız. Ağ bağlantınızı veya proxy ayarlarınızı kontrol edin ya da başka bir ayna seçmek için 'dot fetch' komutunu çalıştırın.
+tree-error-cache = APT önbelleği kullanılamıyor veya boş; 'dot update' komutunu çalıştırıp bağımlılık analizini yeniden deneyin.
+tree-error-targets = İstenen paketler APT önbelleğinde çözümlenemedi; bağımlılık analizi kullanılamıyor.
+tree-error-version = APT önbelleğinde { $package } için aday sürüm yok; bağımlılık analizi kullanılamıyor.

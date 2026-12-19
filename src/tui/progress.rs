@@ -198,8 +198,8 @@ fn bar_line(config: &Config, state: &ProgressState, width: usize) -> Line<'stati
 
 	let mut spans = vec![
 		Span::styled("[", style(config, Theme::Highlight)),
-		Span::styled("#".repeat(filled), style(config, Theme::ProgressFilled)),
-		Span::styled(" ".repeat(unfilled), style(config, Theme::ProgressUnfilled)),
+		Span::styled("█".repeat(filled), style(config, Theme::ProgressFilled)),
+		Span::styled("░".repeat(unfilled), style(config, Theme::ProgressUnfilled)),
 		Span::styled("]", style(config, Theme::Highlight)),
 		Span::styled(format!(" {percent}"), style(config, Theme::Highlight)),
 	];

@@ -48,7 +48,14 @@ fn main() -> ExitCode {
 	let (derived, mut config) = match config::bootstrap() {
 		Ok(conf) => conf,
 		Err(err) => {
-			eprintln!("{} {err:?}", t!("log-error"));
+			use crate::config::color::{Color, Target, ThemePalette};
+			use crate::config::{Switch, Theme};
+			let label = Color::new(Switch::Auto, ThemePalette::default()).color_with_target(
+				Theme::Error,
+				t!("log-error"),
+				Target::Stderr,
+			);
+			eprintln!("{label} {err:?}");
 			return ExitCode::FAILURE;
 		},
 	};

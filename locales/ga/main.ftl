@@ -595,3 +595,10 @@ tree-metric-depth = Uasmhéid doimhneachta
 tree-tag-installed = (suiteáilte cheana)
 tree-tag-suggested = [molta, gan suiteáil]
 tree-tag-cycle = (timthriall)
+
+list-title = Pacáistí
+download-mirror-error = { $domain }: { $error } (x{ $count })
+download-fail-hint = Theip ar an íoslódáil. Seiceáil do nasc líonra nó socruithe seachfhreastalaí, nó rith 'dot fetch' chun scáthán eile a roghnú.
+tree-error-cache = Níl taisce APT ar fáil nó tá sé folamh; rith 'dot update' agus triail anailís spleáchais arís.
+tree-error-targets = Ní féidir na pacáistí iarrtha a réiteach i dtaisce APT; níl anailís spleáchais ar fáil.
+tree-error-version = Níl aon leagan iarrthach ar fáil do { $package } i dtaisce APT; níl anailís spleáchais ar fáil.

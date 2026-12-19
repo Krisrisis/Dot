@@ -158,7 +158,9 @@ pub fn is_dumb_terminal(term: Option<&str>) -> bool {
 /// `POSIX` are not.
 pub fn locale_is_utf8(locale: Option<&str>) -> bool {
 	let Some(locale) = locale else {
-		return false;
+		// No locale variables set: assume a UTF-8 capable terminal instead of
+		// degrading a real interactive terminal to ASCII.
+		return true;
 	};
 	let normalized = locale.to_ascii_uppercase();
 	normalized.contains("UTF-8") || normalized.contains("UTF8")
@@ -279,7 +281,6 @@ mod tests {
 			(false, Some("xterm-256color"), Some("en_US.UTF-8")),
 			(true, Some("dumb"), Some("en_US.UTF-8")),
 			(true, Some("xterm-256color"), Some("C")),
-			(true, Some("xterm-256color"), None),
 		] {
 			let ctx = progress_plain_context(
 				tty,
@@ -295,6 +296,11 @@ mod tests {
 			assert_eq!(ctx.glyphs, GlyphSet::Ascii, "{tty}/{term:?}/{locale:?}");
 			assert_eq!(ctx.width, DEFAULT_WIDTH);
 		}
+
+		let no_locale =
+			progress_plain_context(true, Some("xterm-256color".to_string()), None, None);
+		assert_eq!(no_locale.output, OutputMode::PlainInteractive);
+		assert_eq!(no_locale.glyphs, GlyphSet::Unicode);
 	}
 
 	#[test]
@@ -302,7 +308,8 @@ mod tests {
 		for value in ["en_US.UTF-8", "zh_CN.utf8", "C.UTF-8"] {
 			assert!(locale_is_utf8(Some(value)), "{value}");
 		}
-		for value in [None, Some("C"), Some("POSIX"), Some("en_US")] {
+		assert!(locale_is_utf8(None));
+		for value in [Some("C"), Some("POSIX"), Some("en_US")] {
 			assert!(!locale_is_utf8(value), "{value:?}");
 		}
 		assert!(is_dumb_terminal(Some("dumb")));

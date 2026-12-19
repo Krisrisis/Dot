@@ -30,6 +30,7 @@ struct Waiter {
 struct DomainState {
 	domains: IndexMap<String, Domain>,
 	waiters: VecDeque<Waiter>,
+	unhealthy: std::collections::HashSet<String>,
 	next: usize,
 }
 
@@ -44,6 +45,9 @@ impl DomainState {
 		self.next = self.next.wrapping_add(1);
 		for offset in 0..len {
 			let name = &candidates[(start + offset) % len];
+			if self.unhealthy.contains(name) {
+				continue;
+			}
 			let Some(domain) = self.domains.get_mut(name) else {
 				continue;
 			};
@@ -113,6 +117,9 @@ impl DomainMap {
 
 		let receiver = {
 			let mut state = self.state.lock().await;
+			if candidates.iter().all(|name| state.unhealthy.contains(name)) {
+				return None;
+			}
 			if let Some(domain) = state.reserve(package, candidates) {
 				return Some(domain);
 			}
@@ -147,6 +154,11 @@ impl DomainMap {
 		{
 			state.dispatch();
 		}
+	}
+
+	pub(crate) async fn mark_unhealthy(&self, domain: &str) {
+		let mut state = self.state.lock().await;
+		state.unhealthy.insert(domain.to_string());
 	}
 
 	pub(crate) async fn active(&self) -> Vec<(String, usize)> {
@@ -186,6 +198,21 @@ mod tests {
 		assert_eq!(
 			domains.active().await,
 			vec![("scarce.example".into(), 1), ("mirror.example".into(), 1)]
+		);
+	}
+
+	#[tokio::test]
+	async fn unhealthy_domains_are_skipped() {
+		let domains = DomainMap::default();
+		let bad = vec!["bad.example".into()];
+		let good = vec!["bad.example".into(), "good.example".into()];
+		domains.register("bad-pkg", &bad).await;
+		domains.register("flexible-pkg", &good).await;
+		domains.mark_unhealthy("bad.example").await;
+		assert_eq!(domains.acquire("bad-pkg", &bad).await, None);
+		assert_eq!(
+			domains.acquire("flexible-pkg", &good).await.as_deref(),
+			Some("good.example")
 		);
 	}
 

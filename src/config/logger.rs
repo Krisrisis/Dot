@@ -141,10 +141,11 @@ impl Logger {
 			return;
 		}
 
+		let line = format!("{} {msg}", level.label());
 		writeln!(
 			self.0.out,
-			"{} {msg}",
-			color::color_str_with_target(level.as_theme(), level.label(), Target::Stderr)
+			"{}",
+			color::color_str_with_target(level.as_theme(), line, Target::Stderr)
 		)
 		.unwrap();
 	}

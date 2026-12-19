@@ -1,3 +1,22 @@
+dot (1.9.2) unstable; urgency=medium
+
+  Human-readable output now uses theme colors on real terminals for headings,
+  step titles, status badges, tables, frames, progress bars, warnings and
+  errors. Progress bars use solid Unicode blocks (with color) on capable
+  terminals and fall back to ASCII only for non-TTY/dumb/non-UTF-8 output.
+
+  Transaction commands (including install, upgrade and remove) now include an
+  "Analyzing Dependency Tree" step backed by the APT cache/depcache. Missing
+  dependency data is reported explicitly instead of being skipped.
+
+  Legacy configuration/history migrations are silent when they succeed or
+  fall back, and `dot` without arguments prints help without touching history.
+  Download failures are deduplicated with an actionable mirror/network hint,
+  unhealthy mirrors fail over automatically, and mirrors selected by
+  `dot fetch` are preferred for package downloads.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 12:00:00 +0800
+
 dot (0.19.1) unstable; urgency=medium
 
   New dependency graph analysis:

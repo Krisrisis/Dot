@@ -648,3 +648,10 @@ tree-metric-depth = Profundidad máxima
 tree-tag-installed = (ya instalado)
 tree-tag-suggested = [sugerido, no instalado]
 tree-tag-cycle = (ciclo)
+
+list-title = Paquetes
+download-mirror-error = { $domain }: { $error } (x{ $count })
+download-fail-hint = La descarga falló. Comprueba la conexión de red o la configuración del proxy, o ejecuta 'dot fetch' para elegir otro espejo.
+tree-error-cache = La caché de APT no está disponible o está vacía; ejecuta 'dot update' y vuelve a intentar el análisis de dependencias.
+tree-error-targets = No se pudieron resolver los paquetes solicitados en la caché de APT; el análisis de dependencias no está disponible.
+tree-error-version = No hay una versión candidata disponible para { $package } en la caché de APT; el análisis de dependencias no está disponible.

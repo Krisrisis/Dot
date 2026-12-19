@@ -184,7 +184,11 @@ impl<'a> App<'a> {
 	}
 
 	fn render_lists(&mut self, area: Rect, buf: &mut Buffer) {
-		let fetch_title = t!("fetch-title");
+		let fetch_title = format!(
+			"{} {}",
+			crate::render::steps::StepIcon::Mirror.unicode(),
+			t!("fetch-title")
+		);
 		let outer_block = header_block(self.config, &fetch_title);
 
 		let width_u16 = |width: usize| u16::try_from(width).unwrap_or(u16::MAX);

@@ -644,3 +644,10 @@ tree-metric-depth = সর্বোচ্চ গভীরতা
 tree-tag-installed = (ইতিমধ্যে ইনস্টল করা)
 tree-tag-suggested = [প্রস্তাবিত, ইনস্টল করা হয়নি]
 tree-tag-cycle = (চক্র)
+
+list-title = প্যাকেজ
+download-mirror-error = { $domain }: { $error } (x{ $count })
+download-fail-hint = ডাউনলোড ব্যর্থ হয়েছে। নেটওয়ার্ক সংযোগ বা প্রক্সি সেটিংস পরীক্ষা করুন, অথবা অন্য মিরর নির্বাচন করতে 'dot fetch' চালান।
+tree-error-cache = APT ক্যাশ উপলভ্য নয় বা খালি; 'dot update' চালিয়ে নির্ভরতা বিশ্লেষণ আবার চেষ্টা করুন।
+tree-error-targets = APT ক্যাশে অনুরোধ করা প্যাকেজ সমাধান করা যায়নি; নির্ভরতা বিশ্লেষণ উপলভ্য নয়।
+tree-error-version = APT ক্যাশে { $package }-এর কোনো প্রার্থী সংস্করণ নেই; নির্ভরতা বিশ্লেষণ উপলভ্য নয়।

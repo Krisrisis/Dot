@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use rust_apt::{DepType, Package, Version};
 
-use crate::config::Config;
+use crate::config::{Config, Theme, color, keys};
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::steps::{StepIcon, big_heading, step_header};
 use crate::render::text::{Align, truncate_with_ellipsis};
@@ -41,6 +41,7 @@ impl DependencyNode {
 		self
 	}
 
+	#[cfg(test)]
 	pub(crate) fn with_children(mut self, children: Vec<Self>) -> Self {
 		self.children = children;
 		self
@@ -153,20 +154,29 @@ fn to_render_node(node: &DependencyNode) -> TreeNode {
 	rendered.with_children(node.children.iter().map(to_render_node).collect())
 }
 
-pub(crate) fn render_tree_document(
+pub(crate) fn analyze_dependency<'a>(
+	pkg: &Package<'a>,
+	version: Option<Version<'a>>,
+) -> (DependencyNode, TreeStats) {
+	let mut stats = TreeStats::default();
+	let mut budget = MAX_NODES;
+	let mut path = Vec::new();
+	let root = analyze_package(pkg, version, 0, false, &mut path, &mut stats, &mut budget);
+	(root, stats)
+}
+
+pub(crate) fn render_tree_body(
 	package: &str,
 	root: &DependencyNode,
 	stats: &TreeStats,
 	ctx: &RenderContext,
 ) -> Vec<String> {
-	let step = step_header(StepIcon::Tree, 1, 1, &t!("tree-analyzing"), ctx.glyphs);
-	let mut lines = vec![truncate_with_ellipsis(&step, ctx.width), String::new()];
-	lines.extend(big_heading(
+	let mut lines = big_heading(
 		Some(StepIcon::Tree),
 		&t!("tree-title", "package" => package),
 		ctx.width,
 		ctx.glyphs,
-	));
+	);
 	lines.push(String::new());
 	lines.extend(render_tree_width(
 		&[to_render_node(root)],
@@ -199,6 +209,119 @@ pub(crate) fn render_tree_document(
 		table.add_row([label, value.to_string()]);
 	}
 	lines.extend(table.render());
+	lines
+}
+
+pub(crate) fn render_tree_document(
+	package: &str,
+	root: &DependencyNode,
+	stats: &TreeStats,
+	ctx: &RenderContext,
+) -> Vec<String> {
+	let step = step_header(StepIcon::Tree, 1, 1, &t!("tree-analyzing"), ctx.glyphs);
+	let mut lines = vec![truncate_with_ellipsis(&step, ctx.width), String::new()];
+	lines.extend(render_tree_body(package, root, stats, ctx));
+	lines
+}
+
+/// Machine-readable failure reasons for dependency analysis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DependencyDataError {
+	CacheUnavailable,
+	TargetsUnavailable,
+	NoCandidate(String),
+}
+
+pub(crate) fn render_dependency_error(error: &DependencyDataError) -> String {
+	let message = match error {
+		DependencyDataError::CacheUnavailable => t!("tree-error-cache"),
+		DependencyDataError::TargetsUnavailable => t!("tree-error-targets"),
+		DependencyDataError::NoCandidate(package) => {
+			t!("tree-error-version", "package" => package)
+		},
+	};
+	color::color!(Theme::Error, message)
+}
+
+/// Lines for the `Analyzing Dependency Tree` step inside transaction
+/// commands. Data always comes from the resolved APT cache/depcache; missing
+/// cache/target/version metadata is reported explicitly instead of skipped.
+pub(crate) fn transaction_dependency_lines(
+	cache: &rust_apt::Cache,
+	config: &Config,
+	pkgs: &[Package<'_>],
+	extra_names: &[String],
+	ctx: &RenderContext,
+) -> Vec<String> {
+	let mut lines = Vec::new();
+	if cache.package_files().next().is_none() && cache.iter().next().is_none() {
+		lines.push(render_dependency_error(
+			&DependencyDataError::CacheUnavailable,
+		));
+		return lines;
+	}
+
+	let mut nodes = Vec::new();
+	let mut errors = Vec::new();
+	let requested = config.get_vec(keys::PKG_NAMES);
+	if let Some(names) = requested {
+		for raw in names {
+			let base = raw.split('=').next().unwrap_or(raw);
+			if let Some(pkg) = cache.get(base) {
+				let version = pkg.candidate().or_else(|| pkg.installed());
+				if version.is_none() {
+					errors.push(DependencyDataError::NoCandidate(pkg.name().to_string()));
+					continue;
+				}
+				let (node, stats) = analyze_dependency(&pkg, version);
+				nodes.push((pkg.name().to_string(), node, stats));
+			}
+		}
+		if nodes.is_empty() && errors.is_empty() {
+			errors.push(DependencyDataError::TargetsUnavailable);
+		}
+	} else if !pkgs.is_empty() {
+		for pkg in pkgs.iter().take(5) {
+			let version = pkg.candidate().or_else(|| pkg.installed());
+			if version.is_none() {
+				errors.push(DependencyDataError::NoCandidate(pkg.name().to_string()));
+				continue;
+			}
+			let (node, stats) = analyze_dependency(pkg, version);
+			nodes.push((pkg.name().to_string(), node, stats));
+		}
+		if nodes.is_empty() && errors.is_empty() {
+			errors.push(DependencyDataError::TargetsUnavailable);
+		}
+	} else {
+		for name in extra_names.iter().take(5) {
+			if let Some(pkg) = cache.get(name) {
+				let version = pkg.candidate().or_else(|| pkg.installed());
+				if version.is_none() {
+					errors.push(DependencyDataError::NoCandidate(pkg.name().to_string()));
+					continue;
+				}
+				let (node, stats) = analyze_dependency(&pkg, version);
+				nodes.push((pkg.name().to_string(), node, stats));
+			}
+		}
+		if nodes.is_empty() && errors.is_empty() {
+			errors.push(DependencyDataError::TargetsUnavailable);
+		}
+	}
+
+	for (index, (package, node, stats)) in nodes.iter().enumerate() {
+		if index > 0 {
+			lines.push(String::new());
+		}
+		lines.extend(render_tree_body(package, node, stats, ctx));
+	}
+	for error in &errors {
+		if !lines.is_empty() {
+			lines.push(String::new());
+		}
+		lines.push(render_dependency_error(error));
+	}
 	lines
 }
 
@@ -286,6 +409,42 @@ mod tests {
 		let ctx = context(false, 40);
 		let lines = render_tree_document("vlc", &sample_node(), &sample_stats(), &ctx);
 		assert_snapshot("tree/tree_ascii_40.txt", &format!("{}\n", lines.join("\n")));
+	}
+
+	#[test]
+	fn dependency_errors_are_explicit_and_distinct() {
+		let cache = render_dependency_error(&DependencyDataError::CacheUnavailable);
+		let targets = render_dependency_error(&DependencyDataError::TargetsUnavailable);
+		let version = render_dependency_error(&DependencyDataError::NoCandidate("zig".to_string()));
+		assert!(cache.contains("APT cache"));
+		assert!(targets.contains("requested packages"));
+		assert!(version.contains("zig"));
+		assert_ne!(cache, targets);
+		assert_ne!(targets, version);
+	}
+
+	#[test]
+	fn transaction_dependency_step_reports_missing_data_explicitly() {
+		let Ok(cache) = rust_apt::new_cache!() else {
+			return;
+		};
+		let config = Config::default();
+		let ctx = context(false, 80);
+		let lines = transaction_dependency_lines(
+			&cache,
+			&config,
+			&[],
+			&["dot-package-that-does-not-exist-xyz".to_string()],
+			&ctx,
+		);
+		let text = lines.join("\n");
+		assert!(!lines.is_empty());
+		assert!(
+			text.contains("APT cache")
+				|| text.contains("requested packages")
+				|| text.contains("dependency analysis"),
+			"expected explicit dependency data error, got: {text}"
+		);
 	}
 
 	#[test]

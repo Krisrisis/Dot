@@ -94,6 +94,8 @@ fn validate_release(body: &[u8]) -> Result<()> {
 	ensure!(
 		release.get("Architectures").is_some()
 			&& release.get("Components").is_some()
+			&& release.get("Suite").is_some()
+			&& release.get("Origin").is_some()
 			&& ["SHA256", "SHA512"]
 				.iter()
 				.any(|field| release.get(field).is_some()),

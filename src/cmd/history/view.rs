@@ -186,8 +186,13 @@ impl HistoryEntry {
 		ctx: &RenderContext,
 		offset: Option<UtcOffset>,
 	) -> Vec<String> {
-		let title = format!("{} #{}", t!("history-title"), self.id);
-		let mut lines = big_heading(Some(StepIcon::History), &title, ctx.width, ctx.glyphs);
+		let title = big_heading(
+			Some(StepIcon::History),
+			&format!("{} #{}", t!("history-title"), self.id),
+			ctx.width,
+			ctx.glyphs,
+		);
+		let mut lines = title;
 		lines.push(String::new());
 
 		let fields = self.detail_fields_with_offset(offset);

@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,6 +11,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
 use super::auth::AuthConf;
+use super::uri::{HttpStatusFailure, preferred_mirror_bases};
 use super::{DOMAIN_CONNECTION_LIMIT, DomainMap, Uri, UriFilter, proxy};
 use crate::config::{Config, Paths, Theme, color};
 use crate::fs::AsyncFs;
@@ -18,7 +19,7 @@ use crate::hashsum::HashSum;
 use crate::progress::{MirrorProgress, Progress, ProgressMessage, ProgressStep};
 use crate::terminal::poll_exit_event;
 use crate::util::DOMAIN;
-use crate::{debug, dprog, info, t, warn};
+use crate::{debug, dprog, error, info, t, warn};
 
 pub async fn download(config: &Config) -> Result<()> {
 	// Set download directory to the cwd.
@@ -226,7 +227,7 @@ impl Downloader {
 			// TODO: Make these directories configurable?
 			archive_dir,
 			partial_dir,
-			filter: UriFilter::new(),
+			filter: UriFilter::with_preferred(preferred_mirror_bases(config)),
 			domains: DomainMap::default(),
 			set: JoinSet::new(),
 			tx,
@@ -354,6 +355,7 @@ impl Downloader {
 				.await;
 		}
 		let mut mirror_transfers = MirrorTransfers::new(&configured_domains);
+		let mut errors: BTreeMap<(String, String), usize> = BTreeMap::new();
 		let mut progress = Progress::download(config, configured_domains.len())?;
 		if let Some(step) = step {
 			progress.set_step(step);
@@ -417,7 +419,9 @@ impl Downloader {
 						bytes,
 						domain,
 					} => {
-						progress.print(&t!("download-error", "error" => format!("{error:?}")))?;
+						let key = (domain.to_string(), download_error_key(&error));
+						*errors.entry(key).or_default() += 1;
+						dprog!(config, progress, "download-error", "{error:#}");
 						progress.dec(bytes as u64);
 						mirror_transfers.remove(&domain, bytes);
 					},
@@ -443,12 +447,60 @@ impl Downloader {
 			}
 		}
 
-		let finished = self.finish(rm_partial).await?;
-		if finished.is_empty() {
-			bail!("{}", t!("download-failed"))
-		}
+		let result = self.finish(rm_partial).await;
+		report_download_errors(&errors);
+		let finished = match result {
+			Ok(finished) if !finished.is_empty() => finished,
+			Ok(_) => bail!("{}", t!("download-failed")),
+			Err(err) => {
+				if errors.is_empty() {
+					return Err(err);
+				}
+				return Err(err.context(t!("download-failed")));
+			},
+		};
 		Ok(finished)
 	}
+}
+
+fn download_error_key(error: &Error) -> String {
+	if let Some(failure) = error
+		.chain()
+		.find_map(|cause| cause.downcast_ref::<HttpStatusFailure>())
+	{
+		return format!("HTTP {}", failure.status);
+	}
+	if let Some(reqwest) = error
+		.chain()
+		.find_map(|cause| cause.downcast_ref::<reqwest::Error>())
+	{
+		if reqwest.is_timeout() {
+			return "request timed out".to_string();
+		}
+		if reqwest.is_connect() {
+			return "connection failed".to_string();
+		}
+		return "network error".to_string();
+	}
+	format!("{error:#}")
+}
+
+fn report_download_errors(errors: &BTreeMap<(String, String), usize>) {
+	if errors.is_empty() {
+		return;
+	}
+	for ((domain, error), count) in errors {
+		warn!(
+			"{}",
+			t!(
+				"download-mirror-error",
+				"domain" => domain,
+				"error" => error,
+				"count" => *count
+			)
+		);
+	}
+	error!("{}", t!("download-fail-hint"));
 }
 
 fn parse_cli_uri(cli_uri: &str) -> Result<(String, String, Option<HashSum>)> {
@@ -487,6 +539,16 @@ fn parse_cli_uri(cli_uri: &str) -> Result<(String, String, Option<HashSum>)> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn http_errors_are_deduplicated_by_domain_and_status() {
+		let err = Error::new(HttpStatusFailure { status: 403 })
+			.context("Download request failed for 'https://mirror.example/pkg.deb'");
+		let other = Error::new(HttpStatusFailure { status: 403 })
+			.context("Download request failed for 'https://mirror.example/other.deb'");
+		assert_eq!(download_error_key(&err), "HTTP 403");
+		assert_eq!(download_error_key(&err), download_error_key(&other));
+	}
 
 	#[test]
 	fn mirror_average_stops_while_idle() {

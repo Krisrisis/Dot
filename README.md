@@ -11,7 +11,7 @@ dot 源自 Nala 的 Rust 实现，活跃的应用代码位于 `src/`。原始 Py
 ## 特性
 
 - 包发现命令：`list`、`search`、`show`、`policy`
-- 依赖图分析：`dot tree <pkg>` 递归分析依赖图，展示安装状态、建议项、循环依赖与树统计
+- 依赖图分析：`dot tree <pkg>` 递归分析依赖图，展示安装状态、建议项、循环依赖与树统计；install/upgrade/remove 等事务步骤也包含依赖分析步骤
 - 事务命令：`install`、`remove`、`purge`、`autoremove`、`autopurge`、`update`、`upgrade`
 - 普通、安全与完整升级模式（`upgrade`、`safe-upgrade`、`full-upgrade`）
 - 支持使用 glob 包名模式排除升级项
@@ -21,15 +21,16 @@ dot 源自 Nala 的 Rust 实现，活跃的应用代码位于 `src/`。原始 Py
 - 通过 APT acquire 配置支持代理
 - 事务摘要支持 full、simple、plain 与 TUI 视图
 - 历史记录按条目保存为 JSON，支持查看、`undo`、`redo` 以及按条或全部清理
-- 历史别名：`--alias <NAME>` 或 `[dot] alias` 可为事务记录真实别名并在历史表 `Alias` 列显示
+- 历史别名：`--alias <NAME>` 或 `[dot] alias` 可为事务记录真实别名，并在历史表的 `Alias` 列与详情中显示
 - 通过 `dot fetch` 选择镜像，支持自动与交互式 TUI 模式
 - 面向包信息、策略等视图的机器可读输出（`--machine` / JSON）
 - TOML 配置：dot 行为、UI 模式、单位、Emoji 显示宽度、颜色模式与主题
 - 15 种语言完整翻译，所有内置消息均有对应本地化条目
 - 通过 `clap_complete` 提供包名与本地 `.deb` 路径的 Shell 补全
 - 由 Rust CLI 自动生成 manpage
-- 统一的终端输出格式：分步骤流程、圆角框、对齐表格与 emoji 视觉锚点，终端能力不足时自动降级为 ASCII
-- 兼容旧 Nala 配置与历史：回退读取 `/etc/nala/nala.conf`，一次性迁移 `/var/lib/nala/history`
+- 统一的终端输出格式：分步骤流程、圆角框、对齐表格、纯色块进度条与 emoji 视觉锚点；真实终端启用主题着色（标题、步骤、状态、表格、进度、错误与警告），终端能力不足时自动降级为 ASCII
+- 兼容旧 Nala 配置与历史：静默回退读取 `/etc/nala/nala.conf`，静默一次性迁移 `/var/lib/nala/history`（debug 模式可查看诊断信息）
+- 下载健壮性：聚合去重下载错误并给出换源/网络提示；镜像失效自动切换；`dot fetch` 选定镜像优先用于下载
 
 ## 命令
 
@@ -175,10 +176,11 @@ Rust 构建脚本通过 `clap_mangen` 从 clap 解析器生成 manpage，使命�
 
 ## 终端兼容性
 
-- TTY + UTF-8：完整 Unicode 圆角框、emoji、表格与 `====` 标题
+- TTY + UTF-8：完整 Unicode 圆角框、emoji、表格、`====` 标题、主题着色与 `█`/`░` 纯色块进度条
 - 非 TTY（管道/重定向）、`TERM=dumb`、非 UTF-8 locale：自动降级为 ASCII 安全字符，不输出光标控制或动态帧
 - `NO_COLOR`（非空环境变量）、`--no-color`、`--color never`、`Color.mode = "Never"`：关闭颜色，保留布局
 - `Ui.emoji_width = "Narrow"`（或 `DOT_EMOJI_WIDTH=1`）适配 Emoji 显示为 1 列的终端/字体；`"Wide"`（或 `DOT_EMOJI_WIDTH=2`）按 2 列计算
+- 错误信息使用 Error 主题红色，警告使用 Warning/Notice 主题色；`NO_COLOR`、`--no-color` 或 `Color.mode = "Never"` 仍可关闭全部颜色
 - `--machine` / JSON / `--print-uris`：不经过排版层，无 ANSI、emoji 或表头污染，适合脚本调用
 
 ## 许可证

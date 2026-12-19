@@ -2,6 +2,7 @@
 
 use super::capability::GlyphSet;
 use super::text::{display_width, truncate_with_ellipsis};
+use crate::config::{Theme, color};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepIcon {
@@ -60,6 +61,15 @@ pub fn operation_icon(operation: crate::libdot::Operation) -> StepIcon {
 	}
 }
 
+/// Formats an optional Emoji icon and title with a mandatory separating space.
+pub fn title_with_icon(icon: Option<StepIcon>, title: &str, glyphs: GlyphSet) -> String {
+	match icon.and_then(|icon| icon.glyph(glyphs)) {
+		Some(glyph) if !title.is_empty() => format!("{glyph} {title}"),
+		Some(glyph) => glyph.to_string(),
+		None => title.to_string(),
+	}
+}
+
 /// `====` / `emoji Title` / `====` heading. ASCII uses the plain title.
 pub fn big_heading(
 	icon: Option<StepIcon>,
@@ -69,16 +79,17 @@ pub fn big_heading(
 ) -> Vec<String> {
 	let width = width.max(1);
 	let rule = "=".repeat(width);
-	let heading = match icon.and_then(|icon| icon.glyph(glyphs)) {
-		Some(glyph) => format!("{glyph} {title}"),
-		None => title.to_string(),
-	};
+	let heading = title_with_icon(icon, title, glyphs);
 	let heading = if display_width(&heading) > width {
 		truncate_with_ellipsis(&heading, width)
 	} else {
 		heading
 	};
-	vec![rule.clone(), heading, rule]
+	vec![
+		color::color!(Theme::Secondary, rule.clone()),
+		color::color!(Theme::Primary, heading),
+		color::color!(Theme::Secondary, rule),
+	]
 }
 
 /// `emoji (n / total) : Title` on Unicode; `[n/total] Title` on ASCII.
@@ -119,7 +130,7 @@ pub fn status_badge(label: &str, glyphs: GlyphSet) -> String {
 
 /// Status line ending in `,`: `[ OK ] text ,`.
 pub fn status_line(label: &str, text: &str, glyphs: GlyphSet) -> String {
-	let badge = status_badge(label, glyphs);
+	let badge = color::color!(Theme::Primary, status_badge(label, glyphs));
 	let text = text.trim_end();
 	if text.is_empty() { format!("{badge} ,") } else { format!("{badge} {text} ,") }
 }
@@ -254,6 +265,34 @@ mod tests {
 		assert_eq!(Upgrade.unicode(), "⬆️");
 		assert_eq!(Remove.unicode(), "🗑️");
 		assert_eq!(Upgrade.glyph(GlyphSet::Ascii), None);
+	}
+
+	#[test]
+	fn emoji_titles_always_have_a_separating_space() {
+		for icon in [
+			StepIcon::Update,
+			StepIcon::Tree,
+			StepIcon::Package,
+			StepIcon::Download,
+			StepIcon::Install,
+			StepIcon::Done,
+			StepIcon::History,
+			StepIcon::Summary,
+			StepIcon::Mirror,
+			StepIcon::Upgrade,
+			StepIcon::Remove,
+		] {
+			let title = title_with_icon(Some(icon), "AutoRemove (8)", GlyphSet::Unicode);
+			assert!(
+				title.starts_with(&format!("{} ", icon.unicode())),
+				"{title}"
+			);
+			assert!(title.ends_with(" AutoRemove (8)"), "{title}");
+		}
+		assert_eq!(
+			title_with_icon(Some(StepIcon::Tree), "x", GlyphSet::Ascii),
+			"x"
+		);
 	}
 
 	#[test]
