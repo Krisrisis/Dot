@@ -55,6 +55,14 @@ macro_rules! generate_files {
 }
 
 fn main() -> Result<(), std::io::Error> {
+	// Regenerate manpages when the version or the included CLI definitions
+	// change; otherwise a cached build script can leave an old version/about
+	// string in the packaged manpages.
+	println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION");
+	println!("cargo:rerun-if-changed=src/cli/parser.rs");
+	println!("cargo:rerun-if-changed=src/cli/commands.rs");
+	println!("cargo:rerun-if-changed=src/cli/flags.rs");
+
 	let out_dir =
 		std::path::PathBuf::from(std::env::var_os("OUT_DIR").ok_or(std::io::ErrorKind::NotFound)?);
 

@@ -22,6 +22,9 @@ dot (1.9.3) unstable; urgency=medium
   starts its worker and by falling back to plain output when the interactive
   view cannot be created.
 
+  Manpages now use the dot-specific description and the current package
+  version; stale incremental build outputs can no longer overwrite them.
+
  -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
 
 dot (1.9.2) unstable; urgency=medium

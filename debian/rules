@@ -16,7 +16,10 @@ override_dh_auto_build:
 	cargo build --locked --profile lto
 	rm -rf debian/cargo_out_dir
 	mkdir -p debian/cargo_out_dir
-	find $(CARGO_TARGET_DIR)/lto/build -path '*/out/*.8' -exec cp {} debian/cargo_out_dir/ \;
+	# Keep the newest copy: an incremental target directory can contain
+	# build-script outputs from older versions, and a plain cp would let those
+	# stale manpages overwrite the current ones.
+	find $(CARGO_TARGET_DIR)/lto/build -path '*/out/*.8' -exec cp -u {} debian/cargo_out_dir/ \;
 
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))

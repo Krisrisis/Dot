@@ -20,6 +20,8 @@ dot (1.9.3) unstable; urgency=medium
     starts its worker.
   * Use big headings with blank-line emphasis instead of `===` rules, keep a
     space after every emoji and add headings to download/history output.
+  * Generate manpages with the dot-specific description and current version,
+    and keep stale incremental build outputs from overwriting them.
 
  -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
 

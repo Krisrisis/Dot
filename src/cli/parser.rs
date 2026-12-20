@@ -8,7 +8,7 @@ use super::commands::Commands;
 #[clap(name = "dot")]
 #[clap(author = "Blake Lee <blake@volian.org>")]
 #[clap(version)]
-#[clap(about = "Commandline front-end for libapt-pkg", long_about = None)]
+#[clap(about = "APT package manager front-end", long_about = None)]
 pub struct DotParser {
 	/// Disable scrolling text and print extra information
 	#[clap(global = true, short, long, action)]
