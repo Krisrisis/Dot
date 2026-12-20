@@ -1,7 +1,8 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: dot
 Upstream-Contact: Blake Lee <blake@volian.org>
-Source: https://gitlab.com/volian/nala
+Source: https://github.com/Krisrisis/Dot
+Comment: dot is a GPL-3.0-only derivative of Nala (https://gitlab.com/volian/nala).
 
 Files: *
 Copyright: 2021-2026 Blake Lee <blake@volian.org>
