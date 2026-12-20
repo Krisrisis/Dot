@@ -605,3 +605,6 @@ download-fail-hint = O download falhou. Verifique sua conexão de rede ou config
 tree-error-cache = O cache do APT está indisponível ou vazio; execute 'dot update' e tente novamente a análise de dependências.
 tree-error-targets = Não foi possível resolver os pacotes solicitados no cache do APT; a análise de dependências está indisponível.
 tree-error-version = Nenhuma versão candidata está disponível para { $package } no cache do APT; a análise de dependências está indisponível.
+tree-tag-installed-more = (já instalado, mais { $count })
+tree-tag-visited = (já exibido)
+help-title = Ajuda

@@ -190,15 +190,6 @@ impl StepOutput {
 		let _ = io::stdout().flush();
 	}
 
-	/// Progress frames show the step header in their title; keep only the
-	/// blank line separating this step from previous output.
-	pub fn frame_spacing(&self, slot: StepSlot) {
-		if slot.index > 1 {
-			println!();
-			let _ = io::stdout().flush();
-		}
-	}
-
 	pub fn done(&self, slot: StepSlot) {
 		if slot.index > 1 {
 			println!();

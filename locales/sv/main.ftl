@@ -655,3 +655,6 @@ download-fail-hint = Nedladdningen misslyckades. Kontrollera nätverksanslutning
 tree-error-cache = APT-cachen är otillgänglig eller tom; kör 'dot update' och försök igen med beroendeanalysen.
 tree-error-targets = Det gick inte att matcha de begärda paketen i APT-cachen; beroendeanalysen är otillgänglig.
 tree-error-version = Ingen kandidatversion är tillgänglig för { $package } i APT-cachen; beroendeanalysen är otillgänglig.
+tree-tag-installed-more = (redan installerad, { $count } fler)
+tree-tag-visited = (redan visad)
+help-title = Hjälp

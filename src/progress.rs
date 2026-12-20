@@ -609,12 +609,6 @@ fn plain_progress_env() -> (bool, GlyphSet, usize) {
 	)
 }
 
-/// Whether progress for this config is drawn as an interactive frame whose
-/// title carries the step header (TUI or PlainInteractive).
-pub(crate) fn progress_frame_visible(config: &Config) -> bool {
-	use_enhanced_ui(config) || plain_progress_env().0
-}
-
 pub(crate) struct PlainProgress {
 	interactive: bool,
 	glyphs: GlyphSet,
@@ -696,7 +690,13 @@ impl<'a> Progress<'a> {
 		let mut state = ProgressState::new(view);
 		state.unit = UnitStr::new(1, config.unit_format().base());
 		let kind = if use_enhanced_ui(config) {
-			ProgressKind::Tui(TuiProgressRenderer::new(config, view.viewport_lines())?)
+			match TuiProgressRenderer::new(config, view.viewport_lines()) {
+				Ok(renderer) => ProgressKind::Tui(renderer),
+				Err(error) => {
+					crate::debug!("Enhanced progress unavailable; using plain output: {error:#}");
+					ProgressKind::Plain(PlainProgress::new())
+				},
+			}
 		} else {
 			ProgressKind::Plain(PlainProgress::new())
 		};

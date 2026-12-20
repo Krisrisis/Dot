@@ -651,3 +651,6 @@ download-fail-hint = 下载失败。请检查网络连接或代理设置，或�
 tree-error-cache = APT 缓存不可用或为空；请运行 'dot update' 后重试依赖分析。
 tree-error-targets = 无法在 APT 缓存中解析请求的软件包；依赖分析不可用。
 tree-error-version = APT 缓存中没有 { $package } 的候选版本；依赖分析不可用。
+tree-tag-installed-more = （已安装，另有 { $count } 个）
+tree-tag-visited = （已显示）
+help-title = 帮助

@@ -734,9 +734,9 @@ fn history_render_list_snapshot_unicode_and_ascii() {
 	let entries = snapshot_summaries();
 	let unicode_ctx = history_render_context(true, 80);
 	let lines = HistoryEntry::render_list_at(&entries, &unicode_ctx, UtcOffset::UTC);
-	assert_eq!(lines[0], "=".repeat(80));
+	assert_eq!(lines[0], "");
 	assert!(lines[1].contains("History"));
-	assert_eq!(lines[2], "=".repeat(80));
+	assert_eq!(lines[2], "");
 	let table = lines.join("\n");
 	for header in ["ID", "Command", "Date", "Alias", "User"] {
 		assert!(table.contains(header), "missing header {header}");
@@ -823,7 +823,7 @@ fn history_render_detail_snapshot_unicode_and_ascii() {
 
 	let unicode_ctx = history_render_context(true, 80);
 	let lines = entry.render_detail_at(&config, &unicode_ctx, UtcOffset::UTC);
-	assert_eq!(lines[0], "=".repeat(80));
+	assert_eq!(lines[0], "");
 	assert!(lines[1].contains("History #7"));
 	let rendered = format!("{}\n", lines.join("\n"));
 	assert!(rendered.contains("╭"));
@@ -947,4 +947,16 @@ fn history_render_list_truncates_long_command_and_footer_at_narrow_width() {
 	let rendered = format!("{}\n", lines.join("\n"));
 	assert!(rendered.contains("..."));
 	assert_snapshot("history/history_list_long_narrow.txt", &rendered);
+}
+
+#[test]
+fn legacy_history_command_replaces_legacy_nala_tokens() {
+	assert_eq!(
+		super::legacy::normalize_legacy_command(vec!["nala".into(), "install".into(), "demo".into()]),
+		"dot install demo"
+	);
+	assert_eq!(
+		super::legacy::normalize_legacy_command(vec!["/usr/bin/nala".into(), "upgrade".into()]),
+		"/usr/bin/dot upgrade"
+	);
 }

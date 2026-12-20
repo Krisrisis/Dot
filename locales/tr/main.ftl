@@ -655,3 +655,6 @@ download-fail-hint = İndirme başarısız. Ağ bağlantınızı veya proxy ayar
 tree-error-cache = APT önbelleği kullanılamıyor veya boş; 'dot update' komutunu çalıştırıp bağımlılık analizini yeniden deneyin.
 tree-error-targets = İstenen paketler APT önbelleğinde çözümlenemedi; bağımlılık analizi kullanılamıyor.
 tree-error-version = APT önbelleğinde { $package } için aday sürüm yok; bağımlılık analizi kullanılamıyor.
+tree-tag-installed-more = (zaten kurulu, { $count } daha)
+tree-tag-visited = (zaten gösterildi)
+help-title = Yardım

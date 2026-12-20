@@ -63,7 +63,6 @@ fn render_fetch_selection(rows: &[(String, String)], ctx: &RenderContext) -> Vec
 		ctx.width,
 		ctx.glyphs,
 	);
-	lines.push(String::new());
 	let headers = [t!("fetch-table-mirror"), t!("fetch-table-score")];
 	let mut table = table::get_table_with(
 		&headers,

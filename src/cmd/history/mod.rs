@@ -14,6 +14,7 @@ use view::plain_render_context;
 
 use crate::cli::{History, HistoryCommand};
 use crate::config::Config;
+use crate::render::steps::{StepIcon, big_heading};
 use crate::terminal::{TerminalGuard, use_fullscreen_ui};
 use crate::{t, tui};
 
@@ -24,6 +25,15 @@ pub async fn history(config: &mut Config, args: &History) -> Result<()> {
 		&& clear.all
 	{
 		let removed = clear_history(config, &[], None, true)?;
+		let ctx = plain_render_context(config);
+		for line in big_heading(
+			Some(StepIcon::History),
+			&t!("history-title"),
+			ctx.width,
+			ctx.glyphs,
+		) {
+			println!("{line}");
+		}
 		println!("{}", t!("history-cleared", "count" => removed));
 		return Ok(());
 	}
@@ -44,6 +54,15 @@ pub async fn history(config: &mut Config, args: &History) -> Result<()> {
 			return Ok(());
 		};
 		let cleared_id = clear_history_entry(config, history_id)?;
+		let ctx = plain_render_context(config);
+		for line in big_heading(
+			Some(StepIcon::History),
+			&t!("history-title"),
+			ctx.width,
+			ctx.glyphs,
+		) {
+			println!("{line}");
+		}
 		println!("{}", t!("history-cleared-entry", "id" => cleared_id));
 		return Ok(());
 	}
@@ -56,6 +75,15 @@ pub async fn history(config: &mut Config, args: &History) -> Result<()> {
 	let Some(history_id) = history_id else {
 		let summaries = history_summaries(config)?;
 		if summaries.is_empty() {
+			let ctx = plain_render_context(config);
+			for line in big_heading(
+				Some(StepIcon::History),
+				&t!("history-title"),
+				ctx.width,
+				ctx.glyphs,
+			) {
+				println!("{line}");
+			}
 			println!("{}", t!("history-empty"));
 			return Ok(());
 		}

@@ -199,11 +199,11 @@ pub fn truncate_with_ellipsis(input: &str, max_width: usize) -> String {
 	if max_width == 0 {
 		return String::new();
 	}
+	if display_width(input) <= max_width {
+		return input.to_string();
+	}
 	let plain = strip_ansi(input);
 	let plain = plain.as_ref();
-	if display_width(plain) <= max_width {
-		return plain.to_string();
-	}
 	if max_width <= 3 {
 		return take_width(plain, max_width);
 	}

@@ -8,7 +8,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::config::{Config, Theme, color, keys};
 use crate::libdot::cache_with_policy;
-use crate::progress::{Progress, ProgressMessage, progress_frame_visible};
+use crate::progress::{Progress, ProgressMessage};
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::frame::BoxFrame;
 use crate::render::steps::{StepIcon, big_heading, title_with_icon};
@@ -85,13 +85,17 @@ fn release_info_decision(
 /// of building yet another identical one.
 pub(crate) async fn run_update(config: &Config, slot: Option<StepSlot>) -> Result<Cache> {
 	let output = StepOutput::from_config(config);
-	let frame_visible = progress_frame_visible(config);
 	if let Some(slot) = slot {
-		if frame_visible {
-			output.frame_spacing(slot);
-		} else {
-			output.header(slot, slot.index > 1, true);
-		}
+		// Keep the step header permanently visible even when an interactive
+		// progress viewport is drawn and later cleared.
+		output.header(slot, slot.index > 1, true);
+	}
+
+	// Build the progress view before starting the blocking libapt update so a
+	// terminal setup failure cannot drop the receiver while the worker runs.
+	let mut progress = Progress::update(config)?;
+	if let Some(slot) = slot {
+		progress.set_step(slot.progress_step());
 	}
 
 	// Setup channel to talk between threads
@@ -99,11 +103,6 @@ pub(crate) async fn run_update(config: &Config, slot: Option<StepSlot>) -> Resul
 	// Setup the acquire struct and send it to the update thread
 	let acquire = DotAcquireProgress::new(tx);
 	let task = tokio::task::spawn_blocking(move || update_thread(acquire));
-
-	let mut progress = Progress::update(config)?;
-	if let Some(slot) = slot {
-		progress.set_step(slot.progress_step());
-	}
 	let mut messages: Vec<String> = Vec::new();
 	let ctx = plain_stdout_context(config.color_mode(), false);
 
@@ -153,7 +152,7 @@ pub(crate) async fn run_update(config: &Config, slot: Option<StepSlot>) -> Resul
 
 	task.await??;
 
-	if !frame_visible && !messages.is_empty() {
+	if !messages.is_empty() {
 		for line in render_update_message_box(&messages, &ctx) {
 			println!("{line}");
 		}
@@ -212,7 +211,6 @@ fn render_upgradable_table(
 		ctx.width,
 		ctx.glyphs,
 	);
-	lines.push(String::new());
 
 	let headers = [
 		t!("table-package"),

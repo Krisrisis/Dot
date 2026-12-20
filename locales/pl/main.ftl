@@ -663,3 +663,6 @@ download-fail-hint = Pobieranie nie powiodło się. Sprawdź połączenie siecio
 tree-error-cache = Pamięć podręczna APT jest niedostępna lub pusta; uruchom 'dot update' i ponów analizę zależności.
 tree-error-targets = Nie można odnaleźć żądanych pakietów w pamięci podręcznej APT; analiza zależności jest niedostępna.
 tree-error-version = Brak wersji kandydującej dla { $package } w pamięci podręcznej APT; analiza zależności jest niedostępna.
+tree-tag-installed-more = (już zainstalowany, jeszcze { $count })
+tree-tag-visited = (już pokazano)
+help-title = Pomoc

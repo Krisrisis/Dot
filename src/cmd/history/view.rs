@@ -88,7 +88,6 @@ impl HistoryEntry {
 			ctx.width,
 			ctx.glyphs,
 		);
-		lines.push(String::new());
 
 		let headers = [
 			t!("history-id"),
@@ -186,14 +185,12 @@ impl HistoryEntry {
 		ctx: &RenderContext,
 		offset: Option<UtcOffset>,
 	) -> Vec<String> {
-		let title = big_heading(
+		let mut lines = big_heading(
 			Some(StepIcon::History),
 			&format!("{} #{}", t!("history-title"), self.id),
 			ctx.width,
 			ctx.glyphs,
 		);
-		let mut lines = title;
-		lines.push(String::new());
 
 		let fields = self.detail_fields_with_offset(offset);
 		let label_width = fields
@@ -224,14 +221,12 @@ impl HistoryEntry {
 				.map(|package| SummaryRow::new(package))
 				.collect::<Vec<_>>();
 			let heading = format!("{} ({})", operation.label(), packages.len());
-			lines.push(String::new());
 			lines.extend(big_heading(
 				Some(operation_icon(operation)),
 				&heading,
 				ctx.width,
 				ctx.glyphs,
 			));
-			lines.push(String::new());
 
 			let headers = rows[0].headers();
 			let alignments = rows[0].alignments(config);

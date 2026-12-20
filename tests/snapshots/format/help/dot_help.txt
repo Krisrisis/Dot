@@ -1,4 +1,4 @@
-Commandline front-end for libapt-pkg
+dot Help
 
 Usage: dot [OPTIONS] [COMMAND]
 

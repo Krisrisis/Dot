@@ -17,6 +17,7 @@ pub enum StepIcon {
 	Mirror,
 	Upgrade,
 	Remove,
+	Help,
 }
 
 impl StepIcon {
@@ -33,6 +34,7 @@ impl StepIcon {
 			Self::Mirror => "🌐",
 			Self::Upgrade => "⬆️",
 			Self::Remove => "🗑️",
+			Self::Help => "📖",
 		}
 	}
 
@@ -70,7 +72,7 @@ pub fn title_with_icon(icon: Option<StepIcon>, title: &str, glyphs: GlyphSet) ->
 	}
 }
 
-/// `====` / `emoji Title` / `====` heading. ASCII uses the plain title.
+/// `emoji Title` heading emphasized by blank lines instead of rule lines.
 pub fn big_heading(
 	icon: Option<StepIcon>,
 	title: &str,
@@ -78,7 +80,6 @@ pub fn big_heading(
 	glyphs: GlyphSet,
 ) -> Vec<String> {
 	let width = width.max(1);
-	let rule = "=".repeat(width);
 	let heading = title_with_icon(icon, title, glyphs);
 	let heading = if display_width(&heading) > width {
 		truncate_with_ellipsis(&heading, width)
@@ -86,9 +87,9 @@ pub fn big_heading(
 		heading
 	};
 	vec![
-		color::color!(Theme::Secondary, rule.clone()),
+		String::new(),
 		color::color!(Theme::Primary, heading),
-		color::color!(Theme::Secondary, rule),
+		String::new(),
 	]
 }
 
@@ -326,6 +327,8 @@ mod tests {
 			20,
 			GlyphSet::Unicode,
 		);
+		assert_eq!(narrow[0], "");
+		assert_eq!(narrow[2], "");
 		assert!(narrow.iter().all(|line| display_width(line) <= 20));
 		assert!(narrow[1].ends_with("..."));
 		let ascii = big_heading(
@@ -340,7 +343,9 @@ mod tests {
 				.all(|line| line.is_ascii() && display_width(line) <= 16)
 		);
 		let wide = big_heading(None, "Wide", 200, GlyphSet::Ascii);
-		assert_eq!(wide[0].len(), 200);
+		assert_eq!(wide[0], "");
 		assert_eq!(wide[1], "Wide");
+		assert_eq!(wide[2], "");
+		assert!(wide.iter().all(|line| !line.contains('=')));
 	}
 }

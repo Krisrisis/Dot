@@ -2,11 +2,13 @@
 
 use super::capability::GlyphSet;
 use super::text::{display_width, truncate_with_ellipsis};
+use crate::config::{Theme, color};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeNode {
 	pub label: String,
 	pub tag: Option<String>,
+	pub tag_theme: Option<Theme>,
 	pub children: Vec<TreeNode>,
 }
 
@@ -15,12 +17,18 @@ impl TreeNode {
 		Self {
 			label: label.into(),
 			tag: None,
+			tag_theme: None,
 			children: Vec::new(),
 		}
 	}
 
 	pub fn with_tag(mut self, tag: impl Into<String>) -> Self {
 		self.tag = Some(tag.into());
+		self
+	}
+
+	pub fn with_tag_theme(mut self, theme: Theme) -> Self {
+		self.tag_theme = Some(theme);
 		self
 	}
 
@@ -33,9 +41,13 @@ impl TreeNode {
 }
 
 fn node_line(node: &TreeNode) -> String {
+	let label = color::color!(Theme::Primary, &node.label);
 	match node.tag.as_deref().filter(|tag| !tag.is_empty()) {
-		Some(tag) => format!("{} {tag}", node.label),
-		None => node.label.clone(),
+		Some(tag) => {
+			let theme = node.tag_theme.unwrap_or(Theme::Secondary);
+			format!("{label} {}", color::color!(theme, tag))
+		},
+		None => label,
 	}
 }
 
@@ -49,7 +61,8 @@ fn render_children(node: &TreeNode, prefix: &str, glyphs: GlyphSet, output: &mut
 			(GlyphSet::Ascii, false) => ("|-- ", "|   "),
 			(GlyphSet::Ascii, true) => ("`-- ", "    "),
 		};
-		output.push(format!("{prefix}{branch}{}", node_line(child)));
+		let connector = color::color!(Theme::Secondary, format!("{prefix}{branch}"));
+		output.push(format!("{connector}{}", node_line(child)));
 		let next_prefix = format!("{prefix}{continuation}");
 		render_children(child, &next_prefix, glyphs, output);
 	}
@@ -149,5 +162,19 @@ mod tests {
 				.iter()
 				.all(|line| line.is_ascii() && display_width(line) <= 20)
 		);
+	}
+	#[test]
+	fn tree_applies_theme_colors_to_branches_nodes_and_tags() {
+		use crate::config::Switch;
+		use crate::config::color::{Color, ThemePalette, setup_color};
+		setup_color(Color::new(Switch::Always, ThemePalette::default()));
+		let roots = vec![TreeNode::new("root").with_children(vec![
+			TreeNode::new("child").with_tag("(already installed)").with_tag_theme(Theme::Secondary),
+		])];
+		let lines = render_tree(&roots, GlyphSet::Unicode);
+		setup_color(Color::default());
+		assert!(lines[0].contains('\x1b'));
+		assert!(lines[1].contains('\x1b'));
+		assert!(lines.iter().any(|line| line.contains('└')));
 	}
 }

@@ -655,3 +655,6 @@ download-fail-hint = Download fehlgeschlagen. Prüfe Netzwerkverbindung oder Pro
 tree-error-cache = APT-Cache ist nicht verfügbar oder leer; führe 'dot update' aus und versuche die Abhängigkeitsanalyse erneut.
 tree-error-targets = Die angeforderten Pakete konnten im APT-Cache nicht aufgelöst werden; die Abhängigkeitsanalyse ist nicht verfügbar.
 tree-error-version = Für { $package } ist im APT-Cache keine Kandidatenversion verfügbar; die Abhängigkeitsanalyse ist nicht verfügbar.
+tree-tag-installed-more = (bereits installiert, { $count } weitere)
+tree-tag-visited = (bereits angezeigt)
+help-title = Hilfe

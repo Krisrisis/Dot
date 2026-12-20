@@ -655,3 +655,6 @@ download-fail-hint = Le téléchargement a échoué. Vérifiez votre connexion r
 tree-error-cache = Le cache APT est indisponible ou vide ; exécutez 'dot update' puis relancez l'analyse des dépendances.
 tree-error-targets = Impossible de résoudre les paquets demandés dans le cache APT ; l'analyse des dépendances est indisponible.
 tree-error-version = Aucune version candidate n'est disponible pour { $package } dans le cache APT ; l'analyse des dépendances est indisponible.
+tree-tag-installed-more = (déjà installé, { $count } de plus)
+tree-tag-visited = (déjà affiché)
+help-title = Aide

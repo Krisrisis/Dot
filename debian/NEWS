@@ -1,3 +1,29 @@
+dot (1.9.3) unstable; urgency=medium
+
+  Running `dot` without a subcommand now prints a compact isometric Unicode
+  wordmark for DOT followed by the version. `dot help` and `dot --help` keep
+  printing the full command help, now introduced by a themed `dot Help`
+  heading instead of the upstream about sentence.
+
+  Transaction and update output now keeps every step header, the update
+  message box and the final statistics visible after interactive progress
+  frames are cleared. `dot tree` and the transaction dependency step fold
+  already-installed branches, collapse repeated nodes and cap the graph size
+  so large dependency trees remain readable, and tree branches, nodes and
+  status tags use the configured theme.
+
+  Legacy migration is silent again: migrated history commands normalize
+  `nala` tokens to `dot`, and fallback/migration notices are only shown with
+  `--debug`. Download errors are aggregated and deduplicated with an
+  actionable mirror/network hint, unhealthy mirrors fail over automatically,
+  and mirrors selected by `dot fetch` are preferred.
+
+  A real-TTY abort was fixed by creating the progress view before libapt
+  starts its worker and by falling back to plain output when the interactive
+  view cannot be created.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
+
 dot (1.9.2) unstable; urgency=medium
 
   Human-readable output now uses theme colors on real terminals for headings,

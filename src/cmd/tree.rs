@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use anyhow::Result;
 use rust_apt::{DepType, Package, Version};
@@ -16,14 +16,15 @@ const TREE_DEP_TYPES: &[DepType] = &[
 	DepType::Recommends,
 	DepType::Suggests,
 ];
-const MAX_DEPTH: usize = 12;
-const MAX_NODES: usize = 400;
+const MAX_DEPTH: usize = 8;
+const MAX_NODES: usize = 64;
 
 /// One analyzed package node in the dependency tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DependencyNode {
 	pub label: String,
 	pub tag: Option<String>,
+	pub tag_theme: Option<Theme>,
 	pub children: Vec<DependencyNode>,
 }
 
@@ -32,12 +33,20 @@ impl DependencyNode {
 		Self {
 			label: label.into(),
 			tag: None,
+			tag_theme: None,
 			children: Vec::new(),
 		}
 	}
 
+	#[cfg(test)]
 	pub(crate) fn with_tag(mut self, tag: impl Into<String>) -> Self {
 		self.tag = Some(tag.into());
+		self
+	}
+
+	pub(crate) fn with_styled_tag(mut self, tag: impl Into<String>, theme: Theme) -> Self {
+		self.tag = Some(tag.into());
+		self.tag_theme = Some(theme);
 		self
 	}
 
@@ -58,18 +67,37 @@ pub(crate) struct TreeStats {
 	pub max_depth: usize,
 }
 
+fn direct_dependency_count(version: &Version<'_>) -> usize {
+	let mut keys = BTreeSet::new();
+	for kind in TREE_DEP_TYPES {
+		let Some(deps) = version.get_depends(kind) else {
+			continue;
+		};
+		for dep in deps {
+			if let Some(target) = dep.iter().map(|base| base.target_package()).find(|target| {
+				target.is_installed() || target.candidate().is_some() || target.has_versions()
+			}) {
+				keys.insert(format!("{}:{}", target.name(), target.arch()));
+			}
+		}
+	}
+	keys.len()
+}
+
 fn analyze_package<'a>(
 	pkg: &Package<'a>,
 	version: Option<Version<'a>>,
 	depth: usize,
 	suggested: bool,
 	path: &mut Vec<String>,
+	visited: &mut HashSet<String>,
 	stats: &mut TreeStats,
 	budget: &mut usize,
 ) -> DependencyNode {
 	let key = format!("{}:{}", pkg.name(), pkg.arch());
 	let installed = pkg.is_installed();
 	let cycle = path.contains(&key);
+	let repeated = !cycle && visited.contains(&key);
 	let label = match &version {
 		Some(ver) => format!("{} {}", pkg.name(), ver.version()),
 		None => pkg.name().to_string(),
@@ -77,7 +105,7 @@ fn analyze_package<'a>(
 
 	*budget = budget.saturating_sub(1);
 	stats.total += 1;
-	stats.max_depth = stats.max_depth.max(depth + 1);
+	stats.max_depth = stats.max_depth.max(depth);
 	if installed {
 		stats.installed += 1;
 	} else if suggested {
@@ -87,16 +115,34 @@ fn analyze_package<'a>(
 	}
 
 	let mut node = if cycle {
-		DependencyNode::new(label).with_tag(t!("tree-tag-cycle"))
+		DependencyNode::new(label).with_styled_tag(t!("tree-tag-cycle"), Theme::Warning)
+	} else if repeated {
+		DependencyNode::new(label).with_styled_tag(t!("tree-tag-visited"), Theme::Warning)
+	} else if installed && depth > 1 {
+		let more = version.as_ref().map(direct_dependency_count).unwrap_or(0);
+		if more > 0 {
+			DependencyNode::new(label).with_styled_tag(
+				t!("tree-tag-installed-more", "count" => more),
+				Theme::Secondary,
+			)
+		} else {
+			DependencyNode::new(label).with_styled_tag(t!("tree-tag-installed"), Theme::Secondary)
+		}
 	} else if installed {
-		DependencyNode::new(label).with_tag(t!("tree-tag-installed"))
+		DependencyNode::new(label).with_styled_tag(t!("tree-tag-installed"), Theme::Secondary)
 	} else if suggested {
-		DependencyNode::new(label).with_tag(t!("tree-tag-suggested"))
+		DependencyNode::new(label).with_styled_tag(t!("tree-tag-suggested"), Theme::Notice)
 	} else {
 		DependencyNode::new(label)
 	};
 
-	if cycle || suggested || depth >= MAX_DEPTH || *budget == 0 {
+	if cycle
+		|| repeated
+		|| suggested
+		|| (installed && depth > 1)
+		|| depth >= MAX_DEPTH
+		|| *budget == 0
+	{
 		return node;
 	}
 
@@ -104,6 +150,7 @@ fn analyze_package<'a>(
 		return node;
 	};
 
+	visited.insert(key.clone());
 	path.push(key);
 	let mut seen = BTreeSet::new();
 	for kind in TREE_DEP_TYPES {
@@ -127,18 +174,17 @@ fn analyze_package<'a>(
 				continue;
 			}
 
-			if is_suggested {
-				// Suggested packages are informational leaves rather than a
-				// recursive installation requirement.
-				let child_ver = target.candidate().or_else(|| target.installed());
-				let child =
-					analyze_package(target, child_ver, depth + 1, true, path, stats, budget);
-				node.children.push(child);
-				continue;
-			}
-
 			let child_ver = target.candidate().or_else(|| target.installed());
-			let child = analyze_package(target, child_ver, depth + 1, false, path, stats, budget);
+			let child = analyze_package(
+				target,
+				child_ver,
+				depth + 1,
+				is_suggested,
+				path,
+				visited,
+				stats,
+				budget,
+			);
 			node.children.push(child);
 		}
 	}
@@ -150,6 +196,9 @@ fn to_render_node(node: &DependencyNode) -> TreeNode {
 	let mut rendered = TreeNode::new(node.label.clone());
 	if let Some(tag) = &node.tag {
 		rendered = rendered.with_tag(tag.clone());
+		if let Some(theme) = node.tag_theme {
+			rendered = rendered.with_tag_theme(theme);
+		}
 	}
 	rendered.with_children(node.children.iter().map(to_render_node).collect())
 }
@@ -161,7 +210,17 @@ pub(crate) fn analyze_dependency<'a>(
 	let mut stats = TreeStats::default();
 	let mut budget = MAX_NODES;
 	let mut path = Vec::new();
-	let root = analyze_package(pkg, version, 0, false, &mut path, &mut stats, &mut budget);
+	let mut visited = HashSet::new();
+	let root = analyze_package(
+		pkg,
+		version,
+		1,
+		false,
+		&mut path,
+		&mut visited,
+		&mut stats,
+		&mut budget,
+	);
 	(root, stats)
 }
 
@@ -177,20 +236,17 @@ pub(crate) fn render_tree_body(
 		ctx.width,
 		ctx.glyphs,
 	);
-	lines.push(String::new());
 	lines.extend(render_tree_width(
 		&[to_render_node(root)],
 		ctx.width,
 		ctx.glyphs,
 	));
-	lines.push(String::new());
 	lines.extend(big_heading(
 		Some(StepIcon::Summary),
 		&t!("tree-summary"),
 		ctx.width,
 		ctx.glyphs,
 	));
-	lines.push(String::new());
 
 	let headers = [t!("summary-metric"), t!("summary-value")];
 	let mut table = table::get_table_with(
@@ -219,7 +275,7 @@ pub(crate) fn render_tree_document(
 	ctx: &RenderContext,
 ) -> Vec<String> {
 	let step = step_header(StepIcon::Tree, 1, 1, &t!("tree-analyzing"), ctx.glyphs);
-	let mut lines = vec![truncate_with_ellipsis(&step, ctx.width), String::new()];
+	let mut lines = vec![truncate_with_ellipsis(&step, ctx.width)];
 	lines.extend(render_tree_body(package, root, stats, ctx));
 	lines
 }
@@ -281,7 +337,7 @@ pub(crate) fn transaction_dependency_lines(
 			errors.push(DependencyDataError::TargetsUnavailable);
 		}
 	} else if !pkgs.is_empty() {
-		for pkg in pkgs.iter().take(5) {
+		for pkg in pkgs.iter().take(3) {
 			let version = pkg.candidate().or_else(|| pkg.installed());
 			if version.is_none() {
 				errors.push(DependencyDataError::NoCandidate(pkg.name().to_string()));
@@ -294,7 +350,7 @@ pub(crate) fn transaction_dependency_lines(
 			errors.push(DependencyDataError::TargetsUnavailable);
 		}
 	} else {
-		for name in extra_names.iter().take(5) {
+		for name in extra_names.iter().take(3) {
 			if let Some(pkg) = cache.get(name) {
 				let version = pkg.candidate().or_else(|| pkg.installed());
 				if version.is_none() {
@@ -337,10 +393,7 @@ pub fn tree(config: &Config) -> Result<()> {
 			println!();
 		}
 		let version = pkg.candidate().or_else(|| pkg.installed());
-		let mut stats = TreeStats::default();
-		let mut budget = MAX_NODES;
-		let mut path = Vec::new();
-		let root = analyze_package(pkg, version, 0, false, &mut path, &mut stats, &mut budget);
+		let (root, stats) = analyze_dependency(pkg, version);
 		for line in render_tree_document(pkg.name(), &root, &stats, &ctx) {
 			println!("{line}");
 		}
@@ -461,5 +514,45 @@ mod tests {
 		let ctx = context(true, 120);
 		let lines = render_tree_document("vlc", &sample_node(), &sample_stats(), &ctx);
 		assert!(lines.iter().all(|line| display_width(line) <= 120));
+	}
+	#[test]
+	fn analyzed_tree_converges_folds_installed_nodes_and_respects_limits() {
+		assert!(MAX_DEPTH <= 8);
+		assert!(MAX_NODES <= 64);
+		let Ok(cache) = rust_apt::new_cache!() else {
+			return;
+		};
+		for name in ["bash", "apt", "coreutils"] {
+			let Some(pkg) = cache.get(name) else {
+				continue;
+			};
+			let version = pkg.candidate().or_else(|| pkg.installed());
+			let (root, stats) = analyze_dependency(&pkg, version);
+			assert!(stats.total <= MAX_NODES, "{name}: {} nodes", stats.total);
+			assert!(
+				stats.max_depth <= MAX_DEPTH,
+				"{name}: depth {}",
+				stats.max_depth
+			);
+			fn count(node: &DependencyNode) -> usize {
+				1 + node.children.iter().map(count).sum::<usize>()
+			}
+			let mut tags = Vec::new();
+			fn collect(node: &DependencyNode, tags: &mut Vec<String>) {
+				if let Some(tag) = &node.tag {
+					tags.push(tag.clone());
+				}
+				for child in &node.children {
+					collect(child, tags);
+				}
+			}
+			collect(&root, &mut tags);
+			assert!(count(&root) <= MAX_NODES);
+			assert!(root.children.len() <= MAX_NODES);
+			// Real system packages contain installed dependencies, which must
+			// be folded or repeated; the tree must not explode into hundreds of
+			// nodes.
+			assert!(!tags.is_empty(), "{name}: expected folded/tagged nodes");
+		}
 	}
 }

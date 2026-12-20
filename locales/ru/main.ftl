@@ -657,3 +657,6 @@ download-fail-hint = Не удалось загрузить. Проверьте 
 tree-error-cache = Кэш APT недоступен или пуст; выполните 'dot update' и повторите анализ зависимостей.
 tree-error-targets = Не удалось найти запрошенные пакеты в кэше APT; анализ зависимостей недоступен.
 tree-error-version = В кэше APT нет доступной версии-кандидата для { $package }; анализ зависимостей недоступен.
+tree-tag-installed-more = (уже установлен, ещё { $count })
+tree-tag-visited = (уже показан)
+help-title = Справка

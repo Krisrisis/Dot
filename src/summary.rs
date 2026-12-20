@@ -9,7 +9,6 @@ use crate::cmd::{self, HistoryEntry, apt_hook_with_pkgs, run_scripts};
 use crate::config::{Config, Paths, Theme, color, keys};
 use crate::download::Downloader;
 use crate::libdot::{DotCache, Operation, PackageKey, PackageTransition, package_key};
-use crate::progress::progress_frame_visible;
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::frame::BoxFrame;
 use crate::render::steps::{StepIcon, big_heading, operation_icon, status_line, title_with_icon};
@@ -163,16 +162,12 @@ fn render_full_summary(
 
 	for (operation, packages) in sets {
 		let rows = packages.iter().map(SummaryRow::new).collect::<Vec<_>>();
-		if !lines.is_empty() {
-			lines.push(String::new());
-		}
 		lines.extend(big_heading(
 			Some(operation_icon(*operation)),
 			&format!("{} ({})", operation.label(), packages.len()),
 			ctx.width,
 			ctx.glyphs,
 		));
-		lines.push(String::new());
 
 		let headers = rows[0].headers();
 		let alignments = rows[0].alignments(config);
@@ -183,16 +178,12 @@ fn render_full_summary(
 		lines.extend(table.render());
 	}
 
-	if !lines.is_empty() {
-		lines.push(String::new());
-	}
 	lines.extend(big_heading(
 		Some(StepIcon::Summary),
 		&t!("summary-title"),
 		ctx.width,
 		ctx.glyphs,
 	));
-	lines.push(String::new());
 
 	let mut metrics = table::get_table_with(
 		&[t!("summary-metric"), t!("summary-value")],
@@ -550,16 +541,11 @@ pub(crate) async fn commit_with_display_rows(
 
 	let started_at = OffsetDateTime::now_utc();
 	let output = StepOutput::from_config(config);
-	let frame_visible = progress_frame_visible(config);
 	let download_slot = tracker.advance(StepKind::Download);
 	if let Some(slot) = download_slot {
-		if frame_visible {
-			output.frame_spacing(slot);
-		} else {
-			// The static download body may be empty; the next step's leading
-			// blank line keeps sections separated without a double blank.
-			output.header(slot, slot.index > 1, false);
-		}
+		// Always print the step header so it remains visible after the
+		// interactive progress viewport is cleared.
+		output.header(slot, slot.index > 1, false);
 	}
 
 	// Only download if needed
@@ -580,11 +566,7 @@ pub(crate) async fn commit_with_display_rows(
 
 	let install_slot = tracker.advance(StepKind::Install);
 	if let Some(slot) = install_slot {
-		if frame_visible {
-			output.frame_spacing(slot);
-		} else {
-			output.header(slot, slot.index > 1, true);
-		}
+		output.header(slot, slot.index > 1, true);
 	}
 
 	let history_id = cmd::prepare_history_store(config)?;
@@ -882,7 +864,7 @@ mod tests {
 		);
 		assert!(wide.iter().all(|line| display_width(line) <= 120));
 		assert!(wide[0].contains("📦 (2 / 5) : Reviewing Changes"));
-		assert!(wide.iter().any(|line| line == &"=".repeat(120)));
+		assert!(wide.iter().all(|line| !line.contains("====")));
 		assert_snapshot(
 			"summary/full_wide_120_unicode.txt",
 			&format!("{}\n", wide.join("\n")),

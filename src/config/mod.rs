@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::parser::ValueSource;
-use clap::{ColorChoice, CommandFactory, FromArgMatches};
+use clap::{ColorChoice, FromArgMatches};
 pub use color::Theme;
 pub use configuration::Config;
 pub use logger::Level;
@@ -153,7 +153,24 @@ fn print_history_notice(notice: &paths::HistoryNotice, debug: bool) {
 /// Parse CLI, resolve the config path, and load it. Built-in defaults are used
 /// only when the default configuration file does not exist.
 pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
-	let args = crate::cli::DotParser::command().get_matches();
+	let command = crate::cli::help_command();
+	let args = match command.clone().try_get_matches() {
+		Ok(args) => args,
+		Err(err) => {
+			use clap::error::ErrorKind;
+			if matches!(
+				err.kind(),
+				ErrorKind::DisplayHelp | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+			) {
+				// clap trims the leading blank line from help templates, so add
+				// the separating blank line that every other heading uses.
+				println!();
+				err.print().ok();
+				std::process::exit(0);
+			}
+			err.exit();
+		},
+	};
 	let derived = crate::cli::DotParser::from_arg_matches(&args)?;
 
 	let (mut config, legacy_config) = load_config_from_paths(
@@ -161,25 +178,43 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 		Path::new(DEFAULT_CONFIG_PATH),
 		Path::new(LEGACY_CONFIG_PATH),
 	)?;
-	if let Some(path) = legacy_config
-		&& derived.debug
-	{
-		eprintln!(
-			"{}",
-			crate::t!(
-				"config-legacy-fallback",
-				"path" => path.display().to_string(),
-				"target" => DEFAULT_CONFIG_PATH
-			)
-		);
+	if let Some(path) = legacy_config {
+		if derived.debug {
+			eprintln!(
+				"{}",
+				crate::t!(
+					"config-legacy-fallback",
+					"path" => path.display().to_string(),
+					"target" => DEFAULT_CONFIG_PATH
+				)
+			);
+		}
+		if derived.config.is_none() {
+			let target = Path::new(DEFAULT_CONFIG_PATH);
+			if !target.exists() {
+				let migrate = || -> Result<()> {
+					if let Some(parent) = target.parent() {
+						std::fs::create_dir_all(parent)?;
+					}
+					let content = toml::to_string_pretty(config.file())?;
+					std::fs::write(target, content)?;
+					Ok(())
+				};
+				if let Err(err) = migrate()
+					&& derived.debug
+				{
+					eprintln!("Could not migrate legacy configuration: {err}");
+				}
+			}
+		}
 	}
 
 	if args.value_source("color") == Some(ValueSource::CommandLine) {
 		config.set_color_switch(derived.color.into());
 	}
 
-	// `dot` without a subcommand only prints help. Do not touch history
-	// storage or migrate legacy files in that case.
+	// `dot` without a subcommand prints the startup banner. Do not touch
+	// history storage or migrate legacy files in that case.
 	if derived.command.is_none() {
 		config.set_history_dir(paths::DEFAULT_HISTORY_DIR.to_string());
 		return Ok((derived, config));

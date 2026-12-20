@@ -17,6 +17,8 @@ use crate::config::{Config, Paths, Theme, color};
 use crate::fs::AsyncFs;
 use crate::hashsum::HashSum;
 use crate::progress::{MirrorProgress, Progress, ProgressMessage, ProgressStep};
+use crate::render::capability::plain_stdout_context;
+use crate::render::steps::{StepIcon, big_heading};
 use crate::terminal::poll_exit_event;
 use crate::util::DOMAIN;
 use crate::{debug, dprog, error, info, t, warn};
@@ -59,7 +61,16 @@ pub async fn download(config: &Config) -> Result<()> {
 
 	let finished = downloader.run(config, true).await?;
 
-	println!("{}", t!("download-complete"));
+	let ctx = plain_stdout_context(config.color_mode(), false);
+	let title = t!("download-complete");
+	for line in big_heading(
+		Some(StepIcon::Download),
+		title.trim_end_matches(':'),
+		ctx.width,
+		ctx.glyphs,
+	) {
+		println!("{line}");
+	}
 	for uri in finished {
 		println!(
 			"  {}",
@@ -447,8 +458,10 @@ impl Downloader {
 			}
 		}
 
+		let summary_line = color::highlight!(&progress.finished_string());
 		let result = self.finish(rm_partial).await;
 		report_download_errors(&errors);
+		println!("{summary_line}");
 		let finished = match result {
 			Ok(finished) if !finished.is_empty() => finished,
 			Ok(_) => bail!("{}", t!("download-failed")),

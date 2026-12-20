@@ -1,3 +1,28 @@
+dot (1.9.3) unstable; urgency=medium
+
+  * Show an isometric Unicode "DOT" wordmark together with the version when
+    running `dot` without a subcommand; `dot help`/`dot --help` still print
+    the full help, now with a themed `dot Help` heading instead of the
+    upstream about sentence.
+  * Keep transaction step headers and the update message box/statistics
+    visible after interactive progress frames are cleared.
+  * Fold already-installed dependency branches, collapse repeated nodes and
+    cap depth/node counts in `dot tree` and the transaction dependency step so
+    large graphs stay readable.
+  * Colour dependency tree branches, nodes and status tags with the theme.
+  * Normalize legacy `nala` tokens in migrated history commands and keep
+    legacy configuration/history migration silent (debug diagnostics only).
+  * Aggregate and deduplicate download errors with an actionable
+    mirror/network hint, fail over unhealthy mirrors automatically and prefer
+    the mirrors selected by `dot fetch`.
+  * Fix a real-TTY abort when the interactive progress view cannot be created
+    by falling back to plain output and by building the view before libapt
+    starts its worker.
+  * Use big headings with blank-line emphasis instead of `===` rules, keep a
+    space after every emoji and add headings to download/history output.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
+
 dot (1.9.2) unstable; urgency=medium
 
   * Render progress bars with solid Unicode blocks (with color) on capable

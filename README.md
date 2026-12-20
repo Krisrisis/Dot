@@ -29,6 +29,7 @@ dot 源自 Nala 的 Rust 实现，活跃的应用代码位于 `src/`。原始 Py
 - 通过 `clap_complete` 提供包名与本地 `.deb` 路径的 Shell 补全
 - 由 Rust CLI 自动生成 manpage
 - 统一的终端输出格式：分步骤流程、圆角框、对齐表格、纯色块进度条与 emoji 视觉锚点；真实终端启用主题着色（标题、步骤、状态、表格、进度、错误与警告），终端能力不足时自动降级为 ASCII
+- 启动问候：无参数运行 `dot` 显示斜向 3D 等距 Unicode “DOT” 字符画与版本号（`dot help` / `dot --help` 仍显示完整帮助，并以主题色 `dot Help` 标题开头）
 - 兼容旧 Nala 配置与历史：静默回退读取 `/etc/nala/nala.conf`，静默一次性迁移 `/var/lib/nala/history`（debug 模式可查看诊断信息）
 - 下载健壮性：聚合去重下载错误并给出换源/网络提示；镜像失效自动切换；`dot fetch` 选定镜像优先用于下载
 

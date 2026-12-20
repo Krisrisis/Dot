@@ -11,8 +11,10 @@
 
 #![allow(dead_code, unused_imports)]
 
+pub mod banner;
 pub mod capability;
 pub mod frame;
+pub mod help;
 pub mod progress;
 pub mod steps;
 pub mod table;

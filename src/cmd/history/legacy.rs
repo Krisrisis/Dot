@@ -70,6 +70,25 @@ pub(super) fn read_legacy_history(path: &Path) -> Result<Vec<HistoryEntry>> {
 	Ok(entries)
 }
 
+fn normalize_legacy_token(token: String) -> String {
+	let lower = token.to_ascii_lowercase();
+	if lower == "nala" {
+		return "dot".to_string();
+	}
+	if lower.ends_with("/nala") {
+		return format!("{}dot", &token[..token.len() - 4]);
+	}
+	token
+}
+
+pub(super) fn normalize_legacy_command(command: Vec<String>) -> String {
+	command
+		.into_iter()
+		.map(normalize_legacy_token)
+		.collect::<Vec<_>>()
+		.join(" ")
+}
+
 impl LegacyHistoryEntry {
 	fn convert(self, id: u32) -> Result<HistoryEntry> {
 		let purged = self.purged
@@ -103,7 +122,7 @@ impl LegacyHistoryEntry {
 			} else {
 				self.requested_by
 			},
-			command: self.command.join(" "),
+			command: normalize_legacy_command(self.command),
 			alias: self.alias.filter(|alias| !alias.trim().is_empty()),
 			requested_targets: self.explicit,
 			packages,

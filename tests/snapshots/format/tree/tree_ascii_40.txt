@@ -1,8 +1,6 @@
 [1/1] Analyzing Dependency Tree
 
-========================================
 Dependency Tree: vlc
-========================================
 
 vlc 3.0.20-3build1
 |-- libvlccore9 3.0.20-3build1
@@ -14,9 +12,7 @@ vlc 3.0.20-3build1
 |   `-- vlc-plugin-access-extra 3.0.2...
 `-- vlc-plugin-qt 3.0.20-3build1 [sug...
 
-========================================
 Tree Summary
-========================================
 
 +-------------------+-------+
 | Metric            | Value |

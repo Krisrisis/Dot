@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use clap::CommandFactory;
 use cmd::Operation;
 use rust_apt::cache::Upgrade;
@@ -90,8 +90,11 @@ fn main() -> ExitCode {
 #[tokio::main]
 async fn main_dot(derived: DotParser, config: &mut Config) -> Result<()> {
 	let Some(command) = derived.command.as_ref() else {
-		DotParser::command().print_help()?;
-		bail!("{}", t!("subcommand-missing"))
+		// Bare `dot` is a greeting, not an error: refresh the colour state the
+		// banner needs and print the isometric wordmark with the version.
+		crate::config::color::setup_color(config.file().color.with_mode(config.color_mode()));
+		render::banner::print();
+		return Ok(());
 	};
 
 	config.load_parsed(command.name(), &derived, command)?;

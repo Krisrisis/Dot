@@ -59,6 +59,7 @@ mod tests {
 
 	use super::*;
 	use crate::cli::commands::{HistoryCommand, HistorySelector};
+	use crate::cli::help_command;
 	use crate::render::test_support::assert_snapshot;
 
 	#[test]
@@ -337,7 +338,9 @@ mod tests {
 
 	#[test]
 	fn help_version_and_usage_use_dot_brand_and_snapshot() {
-		let help = DotParser::command().render_help().to_string();
+		let help = help_command().render_help().to_string();
+		assert!(help.contains("dot Help"));
+		assert!(!help.contains("Commandline front-end for libapt-pkg"));
 		assert!(help.contains("Usage: dot [OPTIONS] [COMMAND]"));
 		assert!(!help.to_lowercase().contains("nala"));
 		assert_snapshot("help/dot_help.txt", &help);

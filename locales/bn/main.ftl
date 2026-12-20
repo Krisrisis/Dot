@@ -651,3 +651,6 @@ download-fail-hint = ডাউনলোড ব্যর্থ হয়েছে
 tree-error-cache = APT ক্যাশ উপলভ্য নয় বা খালি; 'dot update' চালিয়ে নির্ভরতা বিশ্লেষণ আবার চেষ্টা করুন।
 tree-error-targets = APT ক্যাশে অনুরোধ করা প্যাকেজ সমাধান করা যায়নি; নির্ভরতা বিশ্লেষণ উপলভ্য নয়।
 tree-error-version = APT ক্যাশে { $package }-এর কোনো প্রার্থী সংস্করণ নেই; নির্ভরতা বিশ্লেষণ উপলভ্য নয়।
+tree-tag-installed-more = (ইতিমধ্যে ইনস্টল করা, আরও { $count }টি)
+tree-tag-visited = (ইতিমধ্যে দেখানো হয়েছে)
+help-title = সাহায্য

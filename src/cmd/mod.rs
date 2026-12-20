@@ -126,14 +126,12 @@ pub(crate) fn render_show_document(
 	let title = title_with_icon(Some(StepIcon::Package), package, ctx.glyphs);
 	let mut lines = BoxFrame::key_values(title, fields, ctx.width, ctx.glyphs).render();
 	if !dependencies.is_empty() {
-		lines.push(String::new());
 		lines.extend(big_heading(
 			Some(StepIcon::Tree),
 			&t!("show-dependencies"),
 			ctx.width,
 			ctx.glyphs,
 		));
-		lines.push(String::new());
 		let roots = dependencies
 			.iter()
 			.map(|dependency| {
@@ -181,7 +179,6 @@ pub(crate) fn render_list_document(
 		ctx.width,
 		ctx.glyphs,
 	);
-	lines.push(String::new());
 	let mut table = table::get_table_with(&headers, &alignments, ctx.glyphs, ctx.width);
 	for row in rows {
 		let mut cells = vec![
