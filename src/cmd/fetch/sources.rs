@@ -37,7 +37,33 @@ fn parse_list_sources(sources: &mut HashSet<String>, data: &str) {
 	}
 }
 
-fn parse_deb822_sources(sources: &mut HashSet<String>, data: &str) -> Result<()> {
+fn parse_deb822_sources(
+	sources: &mut HashSet<String>,
+	data: &str,
+	mode: crate::backend::BackendMode,
+) -> Result<()> {
+	// Prefer the Rust deb822 parser; fall back to the libapt tagfile parser
+	// when it rejects the file or the legacy backend is forced.
+	if mode.uses_rust() {
+		match crate::backend::sources::parse_deb822(data) {
+			Ok(entries) => {
+				for entry in entries {
+					if !entry.enabled {
+						continue;
+					}
+					for uri in &entry.uris {
+						if let Some(domain) = regex_string(uri) {
+							sources.insert(domain);
+						}
+					}
+				}
+				return Ok(());
+			},
+			Err(error) => {
+				crate::debug!("Rust deb822 parser rejected source file, falling back: {error:#}");
+			},
+		}
+	}
 	for section in parse_tagfile(data)? {
 		let enabled = section.get_default("Enabled", "yes").to_lowercase();
 
@@ -65,6 +91,7 @@ fn parse_deb822_sources(sources: &mut HashSet<String>, data: &str) -> Result<()>
 
 pub(super) fn parse_sources(config: &Config) -> Result<HashSet<String>> {
 	let mut sources = HashSet::new();
+	let mode = crate::backend::mode(config);
 
 	// Read and extract domains from the main sources.list file, if present.
 	let main = config.get_path(&Paths::SourceList);
@@ -100,7 +127,7 @@ pub(super) fn parse_sources(config: &Config) -> Result<HashSet<String>> {
 			.with_context(|| t!("file-read", "path" => path.display().to_string()))?;
 
 		if filename.ends_with(".sources") {
-			parse_deb822_sources(&mut sources, &data)?;
+			parse_deb822_sources(&mut sources, &data, mode)?;
 			continue;
 		}
 

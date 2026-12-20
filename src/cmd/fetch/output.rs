@@ -1,10 +1,9 @@
 use std::fs;
 
 use anyhow::Result;
-use reqwest::Client;
 use tokio::task::JoinSet;
-use tokio::time::Duration;
 
+use super::{net, score};
 use crate::config::{Config, Paths};
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::steps::status_line;
@@ -27,26 +26,21 @@ async fn check_non_free(
 		return Ok(component);
 	}
 
-	let client = Client::builder()
-		.connect_timeout(Duration::from_secs(1))
-		.timeout(Duration::from_secs(1))
-		.build()?;
+	let client = score::probe_client()?;
 
 	for url in chosen.iter() {
-		set.spawn(
-			client
-				.get(format!(
-					"{}dists/{release}/non-free-firmware/",
-					normalize_mirror_url(url)
-				))
-				.send(),
+		let target = format!(
+			"{}dists/{release}/non-free-firmware/",
+			normalize_mirror_url(url)
 		);
+		let client = client.clone();
+		set.spawn(async move { net::get_bytes(&client, &target, 2).await.is_ok() });
 	}
 
 	let mut values = Vec::with_capacity(set.len());
 	// Run all of the futures.
 	while let Some(res) = set.join_next().await {
-		values.push(res.is_ok_and(|r| r.is_ok_and(|r| r.error_for_status().is_ok())));
+		values.push(res.unwrap_or(false));
 	}
 
 	// Debatable that we should add separate entries if it exists or not

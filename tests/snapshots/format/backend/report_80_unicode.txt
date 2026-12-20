@@ -1,0 +1,14 @@
+
+📦 dot Backend
+
+╭─────────────────────┬───────────────────────────────────╮
+│ Component           │ Status                            │
+├─────────────────────┼───────────────────────────────────┤
+│ Active backend      │ auto (Rust + libapt fallback)     │
+│ Dependency resolver │ libapt (rust-apt depcache)        │
+│ Installer           │ dpkg                              │
+│ Source lists        │ 2 files, 3 entries (2 enabled)    │
+│ Packages indexes    │ 4 files, 120 packages (0 skipped) │
+│ dpkg status         │ 42 records, 40 installed          │
+│ Version comparison  │ 38/38 agree with libapt           │
+╰─────────────────────┴───────────────────────────────────╯

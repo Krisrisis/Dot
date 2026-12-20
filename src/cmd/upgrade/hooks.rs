@@ -14,7 +14,7 @@ use rust_apt::{Marked, Package, Version};
 use crate::config::{Config, Paths};
 use crate::libdot::needs_configure;
 use crate::util::get_pkg_name;
-use crate::{debug, t};
+use crate::{debug, t, warn};
 
 /// The subset of APT pre-install hook actions that dot currently models.
 enum HookActionKind {
@@ -33,10 +33,62 @@ struct HookAction<'a> {
 	kind: HookActionKind,
 }
 
+/// Shell builtins and keywords that can legitimately start a hook command even
+/// though they are not files on `PATH`.
+fn is_shell_builtin(program: &str) -> bool {
+	matches!(
+		program,
+		":" | "."
+			| "[" | "break" | "case" | "cd" | "command" | "continue" | "echo" | "eval" | "exec"
+			| "exit" | "export" | "false" | "for" | "hash" | "if" | "printf" | "pwd" | "read"
+			| "return" | "set" | "shift" | "test" | "trap" | "true" | "type" | "umask" | "unset"
+			| "until" | "wait" | "while" | "{" | "!" | "source"
+	)
+}
+
+/// Returns the missing program of an APT hook command, if any.
+///
+/// APT loads hooks from `/etc/apt/apt.conf.d`; stale entries (for example
+/// `/usr/bin/apt_hook_ubuntu_virt` left behind after removing a vendor
+/// package) would otherwise be passed to `/bin/sh -c`, fail with an opaque
+/// "not found" message and exit 127, aborting the whole transaction.
+pub(crate) fn missing_hook_program(hook: &str) -> Option<String> {
+	let program = hook.split_whitespace().next()?.trim_matches(|ch| ch == '"' || ch == '\'');
+	if program.is_empty() {
+		return None;
+	}
+	if program.contains('/') {
+		return (!Path::new(program).exists()).then(|| program.to_string());
+	}
+	if is_shell_builtin(program) {
+		return None;
+	}
+	let on_path = std::env::var_os("PATH")
+		.map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+		.unwrap_or(false);
+	(!on_path).then(|| program.to_string())
+}
+
+fn warn_missing_hook(hook: &str, program: &str) {
+	warn!(
+		"{}",
+		t!(
+			"hook-missing",
+			"hook" => hook,
+			"program" => program
+		)
+	);
+}
+
 /// Runs each configured shell hook under `key` and aborts on the first
-/// non-zero exit status.
+/// non-zero exit status. Hooks whose program does not exist are skipped with a
+/// warning instead of failing the transaction.
 pub fn run_scripts(config: &Config, key: &str) -> Result<()> {
 	for hook in config.apt.find_vector(key) {
+		if let Some(program) = missing_hook_program(&hook) {
+			warn_missing_hook(&hook, &program);
+			continue;
+		}
 		debug!("Running {hook}");
 		let status = Command::new("sh").arg("-c").arg(&hook).status()?;
 		if !status.success() {
@@ -220,6 +272,10 @@ pub fn apt_hook_with_pkgs(config: &Config, pkgs: &Vec<Package>, key: &str) -> Re
 		let Some(prog) = hook.split_whitespace().next() else {
 			continue;
 		};
+		if let Some(program) = missing_hook_program(&hook) {
+			warn_missing_hook(&hook, &program);
+			continue;
+		}
 
 		let hook_ver = config
 			.apt
@@ -298,4 +354,41 @@ pub fn apt_hook_with_pkgs(config: &Config, pkgs: &Vec<Package>, key: &str) -> Re
 
 	config.apt.clear(key);
 	Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn missing_hook_programs_are_detected_before_running() {
+		assert!(missing_hook_program("/usr/bin/apt_hook_ubuntu_virt_missing").is_some());
+		assert!(missing_hook_program("/usr/bin/apt_hook_ubuntu_virt_missing --apt").is_some());
+		assert!(missing_hook_program("definitely-not-a-real-hook-command --flag").is_some());
+	}
+
+	#[test]
+	fn existing_and_builtin_hooks_are_not_skipped() {
+		assert!(missing_hook_program("/bin/sh -c true").is_none());
+		assert!(missing_hook_program("sh -c 'echo hi'").is_none());
+		assert!(missing_hook_program("exit 0").is_none());
+		assert!(missing_hook_program("true").is_none());
+		assert!(missing_hook_program("  ").is_none());
+	}
+
+	#[test]
+	fn configured_missing_hooks_are_skipped_without_failing() {
+		let config = Config::default();
+		config.apt.set(
+			"DPkg::Pre-Install-Pkgs::",
+			"/usr/bin/apt_hook_ubuntu_virt_missing",
+		);
+		let pkgs: Vec<Package<'_>> = Vec::new();
+		assert!(apt_hook_with_pkgs(&config, &pkgs, "DPkg::Pre-Install-Pkgs").is_ok());
+
+		config
+			.apt
+			.set("DPkg::Pre-Invoke::", "/nonexistent/dot-missing-hook --flag");
+		assert!(run_scripts(&config, "DPkg::Pre-Invoke").is_ok());
+	}
 }

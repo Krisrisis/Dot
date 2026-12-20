@@ -1,3 +1,25 @@
+dot (0.20.0) unstable; urgency=medium
+
+  This release starts the Rust APT backend rewrite. Stage 1 implements and
+  verifies source list parsing, Packages index parsing, Debian version
+  comparison, Release/InRelease metadata parsing with SHA-256 checks and a
+  dpkg status reader; dot.sources preferred mirror parsing and dot fetch
+  source deduplication use the new parser with automatic fallback to the
+  legacy libapt parser. `dot backend` inspects the live system with the new
+  modules. Dependency resolution, index downloading/signature verification
+  and installation still rely on libapt/rust-apt and dpkg.
+
+  Download progress now estimates speed and ETA from a sliding window and
+  writes downloaded data in buffered batches. A failed download never prints
+  the success summary, intermediate mirror failures that are recovered by a
+  retry or failover are not reported as final errors, `dot upgrade` reports
+  an explicit up-to-date status when nothing needs upgrading, and missing or
+  stale APT hook programs are skipped with a warning. `dot fetch` retries
+  transient mirror list and Release requests, health-checks selected mirrors
+  and fails over to the next healthy mirror.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
+
 dot (0.19.4) unstable; urgency=medium
 
   Legacy history migration no longer treats Nala's top-level "Nala"

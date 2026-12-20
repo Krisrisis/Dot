@@ -3,6 +3,7 @@
 //! This module owns the progress state model used by call sites, the plain
 //! progress renderer, and the selection of the ratatui progress backend.
 
+use std::collections::VecDeque;
 use std::env;
 use std::io::{IsTerminal, Write, stderr};
 use std::time::Instant;
@@ -23,6 +24,15 @@ use crate::tui::progress::TuiProgressRenderer;
 use crate::util::{NumSys, UnitStr};
 
 pub(crate) const MAX_VISIBLE_MIRRORS: usize = 3;
+
+/// Sliding window used to estimate transfer speed and ETA. A lifetime average
+/// reacts far too slowly after a burst or a stall, so rate/ETA are computed
+/// from the bytes counted in the last few seconds only.
+const RATE_WINDOW_SECS: f64 = 5.0;
+/// Minimum spacing between rate samples; bursts of small `inc` calls collapse
+/// into one sample so the estimate does not chase per-chunk noise.
+const RATE_SAMPLE_INTERVAL_SECS: f64 = 0.1;
+const MAX_RATE_SAMPLES: usize = 96;
 
 /// A step counter shown in the progress frame title, e.g.
 /// `🔄 (1 / 6) : Updating Package List`. Command step plans supply real
@@ -199,6 +209,8 @@ pub(crate) struct ProgressState {
 	position: u64,
 	transferred: u64,
 	started: Instant,
+	/// `(elapsed_secs, transferred)` samples for the sliding-window rate.
+	rate_samples: VecDeque<(f64, u64)>,
 	view: ProgressView,
 	step: ProgressStep,
 	message: Option<ProgressMessage>,
@@ -219,6 +231,7 @@ impl ProgressState {
 			position: 0,
 			transferred: 0,
 			started: Instant::now(),
+			rate_samples: VecDeque::new(),
 			view,
 			step: view.default_step(),
 			message: None,
@@ -264,8 +277,22 @@ impl ProgressState {
 		if delta != 0 {
 			self.position = self.position.saturating_add(delta);
 			self.transferred = self.transferred.saturating_add(delta);
+			self.record_rate_sample();
 			self.touch();
 		}
+	}
+
+	fn record_rate_sample(&mut self) {
+		let elapsed = self.elapsed_secs();
+		if let Some(&(last_elapsed, _)) = self.rate_samples.back()
+			&& elapsed - last_elapsed < RATE_SAMPLE_INTERVAL_SECS
+		{
+			return;
+		}
+		if self.rate_samples.len() >= MAX_RATE_SAMPLES {
+			self.rate_samples.pop_front();
+		}
+		self.rate_samples.push_back((elapsed, self.transferred));
 	}
 
 	fn inc_cached(&mut self, delta: u64) {
@@ -279,14 +306,22 @@ impl ProgressState {
 		if delta != 0 {
 			self.position = self.position.saturating_sub(delta);
 			self.transferred = self.transferred.saturating_sub(delta);
+			self.rate_samples.clear();
 			self.touch();
 		}
 	}
 
 	fn set_position(&mut self, pos: u64) {
 		if self.position != pos || self.transferred != pos {
-			self.position = pos;
-			self.transferred = pos;
+			if pos >= self.position {
+				self.position = pos;
+				self.transferred = pos;
+				self.record_rate_sample();
+			} else {
+				self.position = pos;
+				self.transferred = pos;
+				self.rate_samples.clear();
+			}
 			self.touch();
 		}
 	}
@@ -368,11 +403,36 @@ impl ProgressState {
 	pub(crate) fn elapsed(&self) -> u64 { self.elapsed_secs().ceil() as u64 }
 
 	pub(crate) fn rate(&self) -> u64 {
+		if let Some(rate) = self.window_rate() {
+			return rate;
+		}
 		let elapsed = self.elapsed_secs();
 		if elapsed <= 0.0 {
 			return self.transferred;
 		}
 		(self.transferred as f64 / elapsed).ceil() as u64
+	}
+
+	/// Recent transfer speed over the sliding window. Returns `None` until at
+	/// least two samples span a positive amount of time, so callers fall back
+	/// to the lifetime average only at the very start of a transfer.
+	fn window_rate(&self) -> Option<u64> {
+		let &(last_elapsed, last_bytes) = self.rate_samples.back()?;
+		let cutoff = last_elapsed - RATE_WINDOW_SECS;
+		let mut base = *self.rate_samples.front()?;
+		for &sample in &self.rate_samples {
+			if sample.0 <= cutoff {
+				base = sample;
+			} else {
+				break;
+			}
+		}
+		let elapsed = last_elapsed - base.0;
+		if elapsed <= 0.0 {
+			return None;
+		}
+		let bytes = last_bytes.saturating_sub(base.1);
+		Some((bytes as f64 / elapsed).ceil() as u64)
 	}
 
 	pub(crate) fn eta(&self) -> Option<u64> {
@@ -1384,6 +1444,65 @@ mod tests {
 	fn finished_string_uses_decimal_units_and_semicolon() {
 		let state = frozen_state(ProgressView::Update, 2048, 2048, 2.0);
 		assert_eq!(state.finished_string(), "Fetched 2.0 kB in 2s (1.0 kB/s) ;");
+	}
+
+	fn advance(state: &mut ProgressState, elapsed_secs: f64, bytes: u64, length: u64) {
+		state.set_length(length);
+		state.frozen_elapsed = Some(Duration::from_secs_f64(elapsed_secs));
+		state.inc(bytes);
+	}
+
+	#[test]
+	fn rate_and_eta_follow_the_recent_window_instead_of_the_lifetime_average() {
+		let mut state = frozen_state(ProgressView::Download { mirrors: 1 }, 0, 0, 0.0);
+		// Fast burst: 10 MB in the first second.
+		advance(&mut state, 1.0, 10_000_000, 20_000_000);
+		// Long stall, then a slow trickle: 100 kB over the next 0.5 s.
+		advance(&mut state, 10.5, 100_000, 20_000_000);
+		advance(&mut state, 11.0, 100_000, 20_000_000);
+
+		// Lifetime average would be ~927 kB/s; the recent window is ~40 kB/s.
+		let rate = state.rate();
+		assert!(rate > 0 && rate < 100_000, "unexpected window rate: {rate}");
+		let eta = state.eta().unwrap();
+		let remaining = 20_000_000 - 10_200_000;
+		assert_eq!(eta, (remaining as f64 / rate as f64).ceil() as u64);
+		// The estimate must not regress to the optimistic burst figure.
+		assert!(eta > remaining / 1_000_000, "eta too optimistic: {eta}");
+	}
+
+	#[test]
+	fn rapid_progress_updates_do_not_resample_the_rate_estimator() {
+		let mut state = frozen_state(ProgressView::Download { mirrors: 1 }, 0, 0, 0.0);
+		state.set_length(1_000_000);
+		state.frozen_elapsed = Some(Duration::from_secs_f64(1.0));
+		for _ in 0..50 {
+			state.inc(1_000);
+		}
+		assert_eq!(state.rate_samples.len(), 1);
+		// With only one sample the estimator falls back to the lifetime
+		// average.
+		assert_eq!(state.rate(), 50_000);
+		assert_eq!(state.eta(), Some(19));
+
+		// A rollback invalidates the samples so the next estimate starts fresh.
+		state.dec(10_000);
+		assert!(state.rate_samples.is_empty());
+	}
+
+	#[test]
+	fn eta_stays_stable_when_progress_continues_at_a_steady_rate() {
+		let mut state = frozen_state(ProgressView::Download { mirrors: 1 }, 0, 0, 0.0);
+		let mut eta = Vec::new();
+		for step in 1..=10 {
+			advance(&mut state, step as f64 * 0.5, 1_000_000, 20_000_000);
+			if let Some(value) = state.eta() {
+				eta.push(value);
+			}
+		}
+		// Steady 2 MB/s with 20 MB total: ETA decreases monotonically.
+		assert!(eta.windows(2).all(|pair| pair[1] <= pair[0]));
+		assert!(eta.last().is_some_and(|eta| *eta <= 7));
 	}
 	#[test]
 	fn plain_progress_uses_solid_blocks_and_theme_colors_when_enabled() {

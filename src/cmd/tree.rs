@@ -96,6 +96,11 @@ fn analyze_package<'a>(
 ) -> DependencyNode {
 	let key = format!("{}:{}", pkg.name(), pkg.arch());
 	let installed = pkg.is_installed();
+	// An upgrade target keeps the installed package flag, but the version on
+	// display is the candidate; tagging it "(already installed)" is wrong.
+	let upgrading = pkg
+		.installed()
+		.is_some_and(|current| version.as_ref().is_some_and(|displayed| displayed != &current));
 	let cycle = path.contains(&key);
 	let repeated = !cycle && visited.contains(&key);
 	let label = match &version {
@@ -118,6 +123,8 @@ fn analyze_package<'a>(
 		DependencyNode::new(label).with_styled_tag(t!("tree-tag-cycle"), Theme::Warning)
 	} else if repeated {
 		DependencyNode::new(label).with_styled_tag(t!("tree-tag-visited"), Theme::Warning)
+	} else if upgrading {
+		DependencyNode::new(label).with_styled_tag(t!("tree-tag-upgrade"), Theme::Notice)
 	} else if installed && depth > 1 {
 		let more = version.as_ref().map(direct_dependency_count).unwrap_or(0);
 		if more > 0 {

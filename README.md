@@ -25,7 +25,10 @@ dot 源自 Nala 的 Rust 实现，活跃的应用代码位于 `src/`。原始 Py
 - 通过 `dot fetch` 选择镜像，支持自动与交互式 TUI 模式
 - 面向包信息、策略等视图的机器可读输出（`--machine` / JSON）
 - TOML 配置：dot 行为、UI 模式、单位、Emoji 显示宽度、颜色模式与主题
-- 15 种语言完整翻译，所有内置消息均有对应本地化条目
+- 15 种语言本地化：所有内置消息在各语言目录中均有条目；0.20.0 新增的后端与升级相关消息暂以英文回退，待后续翻译
+- 0.20.0 新后端起点：Rust 重写 APT 能力层的第一阶段（源解析、`Packages` 索引解析、Debian 版本比较、`Release`/`InRelease` 解析与 SHA-256 校验、dpkg 状态库读取），提供 `auto` / `rust` / `legacy` 切换与回退，能力边界见下方「后端架构（0.20.0 起点）」章节
+- `dot backend` 诊断命令：在真实系统上解析源、索引与状态库，并把 Rust 版本比较与 libapt 交叉校验
+- 下载与升级健壮性：下载速度/剩余时间改为滑动窗口估算并按批写入磁盘；只要有文件最终下载失败就不再输出 `Fetched ...` 成功统计；`dot upgrade` 在刷新列表后无包可升时显示“所有软件包均为最新”而非 `Nothing to do.`；`dot fetch` 对镜像列表与 Release 探测带重试、健康检查与自动切换；缺失的 APT hook 程序（如 `/usr/bin/apt_hook_ubuntu_virt`）跳过并告警，不再以 127 中断事务
 - 通过 `clap_complete` 提供包名与本地 `.deb` 路径的 Shell 补全
 - 由 Rust CLI 自动生成 manpage
 - 统一的终端输出格式：分步骤流程、圆角框、对齐表格、纯色块进度条与 emoji 视觉锚点；真实终端启用主题着色（标题、步骤、状态、表格、进度、错误与警告），终端能力不足时自动降级为 ASCII
@@ -57,6 +60,8 @@ dot show dot
 dot show ./package.deb
 dot policy dot
 dot tree dot
+dot backend
+dot backend --machine
 ```
 
 `show`（别名 `info`）读取指定归档的版本与元数据，并以键值框和依赖树呈现。文本大小遵循配置的单位（`Ui.unit = "Decimal"` 默认使用 `kB/MB/GB`；`"Binary"` 使用 `KiB/MiB/GiB`）。`list` 与 `search` 使用统一的包表格，`policy` 使用键值框、版本表与来源树。`--machine` 保留原始 Debian 控制字段与 JSON：`Installed-Size` 以 KiB 计、`Size` 以字节计，不含框线、颜色、emoji 或表头。
@@ -91,13 +96,30 @@ dot fetch --https-only --country US
 dot install 'https://example.org/package.deb:HEX_DIGEST'
 ```
 
+## 后端架构（0.20.0 起点）
+
+0.20.0 开始用 Rust 重写 APT 能力层，但**不要求工业级**：当前只落地了可独立验证的第一阶段，其余能力通过清晰接口与旧实现并存并可切换回退。下表列出当前能力边界。
+
+| 能力 | 0.20.0 状态 |
+| --- | --- |
+| 源解析（`sources.list` / Deb822 `.sources`） | ✅ Rust 实现，已接入 `dot.sources` 首选镜像与 `dot fetch` 源去重，失败回退旧解析 |
+| Debian 版本比较 | ✅ Rust 实现（dpkg 语义），`dot backend` 与 libapt 交叉校验 |
+| `Packages` 索引解析（明文 / gz / xz / zst） | ✅ Rust 实现，`dot backend` 读取真实索引 |
+| `Release` / `InRelease` 解析与 SHA-256 校验 | ✅ 解析与本地校验库已实现并测试；获取与签名验证仍由 libapt 负责 |
+| dpkg 状态库读取 | ✅ Rust 只读解析，`dot backend` 使用 |
+| 依赖求解 | 🧱 仅接口骨架（`src/backend/resolver.rs`），仍由 libapt `pkgDepCache` 求解 |
+| 索引获取 / 签名校验 / 下载调度 | ❌ 仍由 libapt 与前端下载器负责 |
+| 安装层 | ✅ 保留 dpkg（`src/backend/installer.rs` 定义边界） |
+
+切换方式：`DOT_BACKEND=auto|rust|legacy`（优先）或配置 `[dot] backend = "auto" | "rust" | "legacy"`。默认 `auto` 在已重写的路径使用新后端，解析失败时记录 `debug!` 并回退旧路径；`legacy` 强制全部走旧实现。
+
 ## 配置
 
 dot 读取 TOML 配置文件，当前结构见 [`dot.conf`](dot.conf)。当默认文件不存在时使用内置默认值；已存在但无法读取或内容无效的配置文件会报错，而不是被忽略。
 
 顶层配置区域：
 
-- `dot`：事务行为，例如自动移除、自动更新、完整升级、显示可升级包、simple 摘要、assume-yes 默认值与历史别名 `alias`
+- `dot`：事务行为，例如自动移除、自动更新、完整升级、显示可升级包、simple 摘要、assume-yes 默认值、历史别名 `alias` 与后端选择 `backend`（`auto` / `rust` / `legacy`）
 - `Ui`：输出模式、十进制或二进制单位格式以及 Emoji 显示宽度 `emoji_width`（`Auto` / `Narrow` / `Wide`）
 - `Color`：颜色模式与包摘要、进度条、警告的主题配色
 

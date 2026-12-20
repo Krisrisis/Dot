@@ -432,19 +432,46 @@ pub async fn commit(cache: Cache, config: &Config) -> Result<()> {
 	commit_with_tracker(cache, config, &mut tracker).await
 }
 
+/// Message printed when a transaction ends up with no package changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NothingMessage {
+	/// Generic no-op message (`dot install`, `dot remove`, ...).
+	Nothing,
+	/// Upgrade-specific: package lists were refreshed and nothing needs
+	/// upgrading, so "Nothing to do." after `Fetched ...` would read as if the
+	/// download had been wasted. Print an explicit up-to-date status instead.
+	UpToDate,
+}
+
+pub(crate) fn nothing_message(nothing: NothingMessage, ctx: &RenderContext) -> String {
+	match nothing {
+		NothingMessage::Nothing => t!("summary-nothing"),
+		NothingMessage::UpToDate => status_line("OK", &t!("summary-up-to-date"), ctx.glyphs),
+	}
+}
+
 /// Commits using a command-level step plan (which may already include Update).
 pub async fn commit_with_tracker(
 	cache: Cache,
 	config: &Config,
 	tracker: &mut StepTracker,
 ) -> Result<()> {
-	commit_with_display_rows(cache, config, &HashSet::new(), |_| Vec::new(), tracker).await
+	commit_with_display_rows(
+		cache,
+		config,
+		&HashSet::new(),
+		NothingMessage::Nothing,
+		|_| Vec::new(),
+		tracker,
+	)
+	.await
 }
 
 pub(crate) async fn commit_with_display_rows(
 	cache: Cache,
 	config: &Config,
 	protected: &HashSet<PackageKey>,
+	nothing: NothingMessage,
 	display_rows: impl FnOnce(&HashSet<PackageKey>) -> Vec<PackageTransition>,
 	tracker: &mut StepTracker,
 ) -> Result<()> {
@@ -474,14 +501,9 @@ pub(crate) async fn commit_with_display_rows(
 	check_protected(config, &pkgs)?;
 	check_unattended_safety(config, &pkgs)?;
 
-	if pkgs.is_empty() && pkg_set.is_empty() {
-		println!("{}", t!("summary-nothing"));
-		run_scripts(config, "APT::Install::Post-Invoke-Success")?;
-		return Ok(());
-	}
-
 	if pkg_set.is_empty() {
-		println!("{}", t!("summary-nothing"));
+		let ctx = plain_stdout_context(config.color_mode(), false);
+		println!("{}", nothing_message(nothing, &ctx));
 		run_scripts(config, "APT::Install::Post-Invoke-Success")?;
 		return Ok(());
 	}
@@ -1051,6 +1073,29 @@ mod tests {
 		assert_snapshot(
 			"summary/upgrade_review_ascii_40.txt",
 			&format!("{}\n", ascii.join("\n")),
+		);
+	}
+
+	#[test]
+	fn upgrade_without_changes_reports_up_to_date_not_nothing_to_do() {
+		let unicode = summary_context(true, 80);
+		assert_eq!(
+			nothing_message(NothingMessage::UpToDate, &unicode),
+			"[ OK ] All packages are up to date ,"
+		);
+		assert_snapshot(
+			"summary/up_to_date_unicode.txt",
+			&format!("{}\n", nothing_message(NothingMessage::UpToDate, &unicode)),
+		);
+		let ascii = summary_context(false, 40);
+		assert_eq!(
+			nothing_message(NothingMessage::UpToDate, &ascii),
+			"[OK] All packages are up to date ,"
+		);
+		// Generic commands keep the existing no-op wording (only-upgrade skip).
+		assert_eq!(
+			nothing_message(NothingMessage::Nothing, &unicode),
+			"Nothing to do."
 		);
 	}
 

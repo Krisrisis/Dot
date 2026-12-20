@@ -1,3 +1,32 @@
+dot (0.20.0) unstable; urgency=medium
+
+  * Start the Rust APT backend rewrite (0.20.0 stage): native source list
+    parsing (sources.list and Deb822 .sources), Packages index parsing
+    (plain/gzip/xz/zstd), Debian version comparison, Release/InRelease
+    metadata parsing with SHA-256 verification and a dpkg status reader.
+    Source parsing is wired into dot.sources preferred mirrors and dot fetch
+    with a legacy fallback, selected via DOT_BACKEND or [dot] backend; the new
+    `dot backend` command parses the live system and cross-checks the native
+    version comparator against libapt. Dependency resolution, index fetching,
+    signature verification and installation still use libapt/rust-apt and dpkg.
+  * Estimate download speed and ETA from a sliding window and write/report
+    downloaded data in buffered batches instead of per network chunk.
+  * Never print the `Fetched ...` success summary when any URI finally failed,
+    and only report errors for URIs that exhausted every mirror.
+  * Show an explicit up-to-date status instead of "Nothing to do." when
+    `dot upgrade` finds nothing after refreshing package lists, and tag
+    dependency tree upgrade targets as `(upgrade)` instead of `(already
+    installed)`.
+  * Retry transient mirror list / Release requests, validate chosen mirrors
+    before writing dot.sources and fail over to the next healthy mirror;
+    fall back to built-in official mirrors when the mirror list cannot be
+    fetched.
+  * Skip configured APT hooks whose program is missing (for example a stale
+    /usr/bin/apt_hook_ubuntu_virt) with a warning instead of aborting the
+    transaction with exit status 127.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
+
 dot (0.19.4) unstable; urgency=medium
 
   * Stop treating Nala's top-level `"Nala"` metadata key in

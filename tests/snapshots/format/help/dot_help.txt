@@ -8,6 +8,7 @@ Commands:
   show          Show information about one or more packages
   policy        Show pin/priority information about one or more packages
   tree          Show the analyzed dependency tree for packages
+  backend       Inspect the Rust APT backend (sources, indexes, version comparison)
   clean         Removes the local archive of downloaded package files
   download      Downloads a package to the current directory
   history       View or replay stored package transaction history

@@ -10,6 +10,19 @@ use crate::render::text::EmojiWidth;
 use crate::t;
 use crate::util::{NumSys, UnitStr};
 
+/// APT backend selection (`[dot] backend = "auto" | "rust" | "legacy"`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackendChoice {
+	/// Use the Rust backend where implemented, falling back to libapt on error.
+	#[default]
+	Auto,
+	/// Force the Rust backend implementation.
+	Rust,
+	/// Force the legacy libapt implementation everywhere.
+	Legacy,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UiMode {
 	/// Inline progress and required interactive screens.
@@ -57,6 +70,10 @@ pub struct DotConfig {
 
 	#[serde(default)]
 	pub alias: Option<String>,
+
+	/// APT backend selection (`auto`, `rust`, `legacy`).
+	#[serde(default)]
+	pub backend: BackendChoice,
 }
 
 impl Default for DotConfig {
@@ -69,6 +86,7 @@ impl Default for DotConfig {
 			simple: false,
 			assume_yes: false,
 			alias: None,
+			backend: BackendChoice::Auto,
 		}
 	}
 }

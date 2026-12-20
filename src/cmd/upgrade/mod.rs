@@ -45,6 +45,7 @@ pub async fn upgrade(
 		cache,
 		config,
 		&protected,
+		crate::summary::NothingMessage::UpToDate,
 		|changed| held::transitions(held_snapshots, changed, &protected),
 		tracker,
 	)

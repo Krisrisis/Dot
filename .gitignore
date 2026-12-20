@@ -30,3 +30,6 @@ debian/debhelper-build-stamp
 # Flamegraph files
 flamegraph.svg
 perf.data*
+
+# Local backend reference sources (never published)
+/reference/

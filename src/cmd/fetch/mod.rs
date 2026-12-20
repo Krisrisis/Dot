@@ -1,10 +1,11 @@
 mod mirrors;
+mod net;
 mod output;
 mod release;
 mod score;
 mod sources;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Result, bail};
 
@@ -14,6 +15,84 @@ use crate::render::steps::{StepIcon, big_heading};
 use crate::render::text::Align;
 use crate::terminal::{TerminalGuard, use_enhanced_ui};
 use crate::{debug, t, table, tui};
+
+/// Picks the mirrors that pass the health check, replacing any unhealthy
+/// chosen mirror with the next-best healthy scored mirror.
+fn plan_healthy_mirrors(
+	chosen: &[String],
+	scored: &[(String, u128)],
+	health: &HashMap<String, bool>,
+) -> Vec<String> {
+	let mut healthy = Vec::new();
+	let mut backups = scored
+		.iter()
+		.map(|(mirror, _)| mirror)
+		.filter(|mirror| {
+			health.get(*mirror) == Some(&true) && !chosen.iter().any(|item| item == *mirror)
+		})
+		.peekable();
+	for mirror in chosen {
+		if health.get(mirror) == Some(&true) {
+			healthy.push(mirror.clone());
+			continue;
+		}
+		// Fail over to the best remaining healthy backup, if any.
+		if let Some(backup) = backups.next() {
+			healthy.push(backup.clone());
+		}
+	}
+	healthy
+}
+
+/// Verifies each chosen mirror serves a valid Release/InRelease, failing over
+/// to the next-best scored mirror when one does not respond.
+async fn ensure_healthy_mirrors(
+	config: &Config,
+	chosen: Vec<String>,
+	scored: &[(String, u128)],
+	release: &str,
+) -> Result<Vec<String>> {
+	let _ = config;
+	let client = score::probe_client()?;
+	let mut health: HashMap<String, bool> = HashMap::new();
+	for mirror in &chosen {
+		let healthy = score::check_mirror(&client, mirror, release).await;
+		if let Err(error) = &healthy {
+			debug!("fetch: chosen mirror '{mirror}' failed health check: {error:#}");
+		}
+		health.insert(mirror.clone(), healthy.is_ok());
+	}
+	// Probe backups in score order until there are enough healthy ones to
+	// replace every unhealthy chosen mirror.
+	let missing = chosen
+		.iter()
+		.filter(|mirror| health.get(*mirror) != Some(&true))
+		.count();
+	let mut found = 0;
+	let mut backups = scored
+		.iter()
+		.map(|(mirror, _)| mirror)
+		.filter(|mirror| !chosen.contains(*mirror));
+	while found < missing {
+		let Some(backup) = backups.next() else {
+			break;
+		};
+		let ok = score::check_mirror(&client, backup, release).await.is_ok();
+		if !ok {
+			debug!("fetch: backup mirror '{backup}' is unhealthy");
+		} else {
+			found += 1;
+		}
+		health.insert(backup.clone(), ok);
+	}
+	let result = plan_healthy_mirrors(&chosen, scored, &health);
+	for mirror in &chosen {
+		if health.get(mirror) != Some(&true) {
+			debug!("fetch: dropping unhealthy mirror '{mirror}'");
+		}
+	}
+	Ok(result)
+}
 
 fn selected_countries(config: &Config) -> Option<HashSet<String>> {
 	let values = config.countries()?;
@@ -107,23 +186,17 @@ pub async fn fetch(config: &Config) -> Result<()> {
 		bail!("{}", t!("fetch-no-mirrors"))
 	}
 
+	// Keep an untouched score list for health-check failover; the interactive
+	// TUI consumes the original vector.
+	let scored_snapshot = scored.clone();
+
 	// Only run the TUI if --auto is not on and a TUI is available.
 	let (chosen, selection_rows) = if let Some(count) = config.auto() {
 		debug!("Auto mode, not starting TUI");
-		let chosen = automatic_mirrors(scored.clone(), usize::from(count));
-		let rows = chosen
-			.iter()
-			.map(|mirror| (mirror.clone(), mirror_score(&scored, mirror)))
-			.collect::<Vec<_>>();
-		(chosen, rows)
+		(automatic_mirrors(scored, usize::from(count)), Vec::new())
 	} else if !use_enhanced_ui(config) {
 		debug!("Plain mode, not starting TUI");
-		let chosen = automatic_mirrors(scored.clone(), 3);
-		let rows = chosen
-			.iter()
-			.map(|mirror| (mirror.clone(), mirror_score(&scored, mirror)))
-			.collect::<Vec<_>>();
-		(chosen, rows)
+		(automatic_mirrors(scored, 3), Vec::new())
 	} else {
 		debug!("Interactive mode, starting TUI");
 		let mut terminal = TerminalGuard::new()?;
@@ -134,6 +207,24 @@ pub async fn fetch(config: &Config) -> Result<()> {
 	if chosen.is_empty() {
 		bail!("{}", t!("fetch-none-selected"))
 	}
+
+	let chosen = ensure_healthy_mirrors(config, chosen, &scored_snapshot, &release).await?;
+	if chosen.is_empty() {
+		bail!("{}", t!("fetch-no-healthy-mirrors"))
+	}
+
+	// Rebuild the plain/auto selection table from the final healthy list; the
+	// interactive TUI has already rendered its own selection.
+	let selection_rows = if config.auto().is_some()
+		|| (!use_enhanced_ui(config) && selection_rows.is_empty())
+	{
+		chosen
+			.iter()
+			.map(|mirror| (mirror.clone(), mirror_score(&scored_snapshot, mirror)))
+			.collect::<Vec<_>>()
+	} else {
+		selection_rows
+	};
 
 	if !selection_rows.is_empty() {
 		let ctx = plain_stdout_context(config.color_mode(), false);
@@ -148,6 +239,49 @@ pub async fn fetch(config: &Config) -> Result<()> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn unhealthy_chosen_mirrors_fail_over_to_the_next_best_healthy_backup() {
+		let chosen = vec![
+			"https://slow.example/ubuntu/".to_string(),
+			"https://good.example/ubuntu/".to_string(),
+			"https://dead.example/ubuntu/".to_string(),
+		];
+		let scored = vec![
+			("https://backup-dead.example/ubuntu/".to_string(), 1),
+			("https://backup-good.example/ubuntu/".to_string(), 2),
+			("https://slow.example/ubuntu/".to_string(), 5),
+			("https://good.example/ubuntu/".to_string(), 6),
+			("https://dead.example/ubuntu/".to_string(), 7),
+			("https://backup-spare.example/ubuntu/".to_string(), 8),
+		];
+		let health = HashMap::from([
+			("https://slow.example/ubuntu/".to_string(), false),
+			("https://good.example/ubuntu/".to_string(), true),
+			("https://dead.example/ubuntu/".to_string(), false),
+			("https://backup-dead.example/ubuntu/".to_string(), false),
+			("https://backup-good.example/ubuntu/".to_string(), true),
+			("https://backup-spare.example/ubuntu/".to_string(), true),
+		]);
+
+		assert_eq!(
+			plan_healthy_mirrors(&chosen, &scored, &health),
+			vec![
+				"https://backup-good.example/ubuntu/".to_string(),
+				"https://good.example/ubuntu/".to_string(),
+				"https://backup-spare.example/ubuntu/".to_string(),
+			]
+		);
+
+		// With no healthy backup left, unhealthy mirrors are dropped.
+		let mut only_dead = health.clone();
+		only_dead.insert("https://backup-good.example/ubuntu/".to_string(), false);
+		only_dead.insert("https://backup-spare.example/ubuntu/".to_string(), false);
+		assert_eq!(
+			plan_healthy_mirrors(&chosen, &scored, &only_dead),
+			vec!["https://good.example/ubuntu/".to_string()]
+		);
+	}
 
 	#[test]
 	fn automatic_selection_keeps_the_fastest_requested_mirrors() {

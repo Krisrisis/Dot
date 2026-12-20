@@ -53,6 +53,7 @@ impl CommandSetup {
 			| Commands::Show(_)
 			| Commands::Policy(_)
 			| Commands::Tree(_)
+			| Commands::Backend(_)
 			| Commands::Download(_)
 			| Commands::Moo(_) => (ReadOnly, false),
 		};

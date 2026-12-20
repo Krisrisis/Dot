@@ -18,6 +18,8 @@ pub enum Commands {
 	Show(Show),
 	Policy(Policy),
 	Tree(Tree),
+	/// Inspect the Rust APT backend (sources, indexes, version comparison)
+	Backend(Backend),
 	Clean(Clean),
 	Download(Download),
 	History(History),
@@ -53,6 +55,7 @@ impl Commands {
 			Self::Show(_) => "show",
 			Self::Policy(_) => "policy",
 			Self::Tree(_) => "tree",
+			Self::Backend(_) => "backend",
 			Self::Clean(_) => "clean",
 			Self::Download(_) => "download",
 			Self::History(_) => "history",
@@ -154,6 +157,14 @@ pub struct Tree {
 	/// Package names to analyze
 	#[clap(required = true, add = ArgValueCompleter::new(package_completion))]
 	pub pkg_names: Vec<String>,
+}
+
+/// Inspect the Rust APT backend (sources, indexes, version comparison)
+#[derive(Args, Debug)]
+pub struct Backend {
+	/// Print machine-readable output
+	#[clap(short = 'm', long, action)]
+	pub machine: bool,
 }
 
 /// Removes the local archive of downloaded package files.

@@ -658,3 +658,25 @@ tree-error-version = Für { $package } ist im APT-Cache keine Kandidatenversion 
 tree-tag-installed-more = (bereits installiert, { $count } weitere)
 tree-tag-visited = (bereits angezeigt)
 help-title = Hilfe
+
+### New in 0.20.0 (English fallback until translated)
+summary-up-to-date = All packages are up to date
+hook-missing = Skipping APT hook '{ $hook }': program '{ $program }' was not found
+fetch-request-failed = Request for '{ $url }' failed: { $error }
+fetch-mirror-list-fallback = Could not fetch the mirror list ({ $error }); falling back to built-in mirrors
+fetch-no-healthy-mirrors = No mirror passed the health check
+tree-tag-upgrade = (upgrade)
+backend-title = dot Backend
+backend-metric = Component
+backend-value = Status
+backend-mode = Active backend
+backend-resolver = Dependency resolver
+backend-installer = Installer
+backend-sources = Source lists
+backend-sources-value = { $files } files, { $entries } entries ({ $enabled } enabled)
+backend-indexes = Packages indexes
+backend-indexes-value = { $files } files, { $packages } packages ({ $skipped } skipped)
+backend-status = dpkg status
+backend-status-value = { $packages } records, { $installed } installed
+backend-version-check = Version comparison
+backend-version-value = { $agree }/{ $checks } agree with libapt

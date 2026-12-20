@@ -8,7 +8,7 @@ macro_rules! define_modules {
 }
 
 define_modules!(
-	show, policy, update, upgrade, history, fetch, clean, list, tree
+	show, policy, update, upgrade, history, fetch, clean, list, tree, backend
 );
 
 pub(crate) use tree::transaction_dependency_lines;

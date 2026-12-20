@@ -1,0 +1,14 @@
+
+dot Backend
+
++------------------+-------------------+
+| Component        | Status            |
++------------------+-------------------+
+| Active backend   | auto (Rust + l... |
+| Dependency re... | libapt (rust-a... |
+| Installer        | dpkg              |
+| Source lists     | 2 files, 3 ent... |
+| Packages indexes | 4 files, 120 p... |
+| dpkg status      | 42 records, 40... |
+| Version compa... | 38/38 agree wi... |
++------------------+-------------------+

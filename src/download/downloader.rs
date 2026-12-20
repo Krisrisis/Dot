@@ -117,11 +117,16 @@ pub enum Message {
 	Finished(String),
 	Debug(String),
 	Verbose(String),
+	/// A single attempt failed. Used for byte rollback and per-mirror
+	/// accounting; it is not reported as a final download error because a
+	/// retry or mirror failover may still succeed.
 	NonFatal {
 		error: Error,
 		bytes: usize,
 		domain: Arc<str>,
 	},
+	/// A URI exhausted all of its mirrors and finally failed.
+	Failed(Vec<(String, String)>),
 	AddTotal(usize),
 	Update {
 		bytes: usize,
@@ -430,11 +435,14 @@ impl Downloader {
 						bytes,
 						domain,
 					} => {
-						let key = (domain.to_string(), download_error_key(&error));
-						*errors.entry(key).or_default() += 1;
-						dprog!(config, progress, "download-error", "{error:#}");
+						dprog!(config, progress, "download-attempt-failed", "{error:#}");
 						progress.dec(bytes as u64);
 						mirror_transfers.remove(&domain, bytes);
+					},
+					Message::Failed(failures) => {
+						for key in failures {
+							*errors.entry(key).or_default() += 1;
+						}
 					},
 				}
 			}
@@ -460,23 +468,35 @@ impl Downloader {
 
 		let summary_line = color::highlight!(&progress.finished_string());
 		let result = self.finish(rm_partial).await;
+		let ok = result.as_ref().map(|finished| finished.len()).unwrap_or(0);
+		if download_succeeded(&errors, result.is_ok(), ok) {
+			println!("{summary_line}");
+			return Ok(result.expect("checked Ok above"));
+		}
+
+		// A failed download never claims success: no `Fetched ...` line is
+		// printed once any URI gave up, and every final error is reported.
 		report_download_errors(&errors);
-		println!("{summary_line}");
-		let finished = match result {
-			Ok(finished) if !finished.is_empty() => finished,
+		match result {
 			Ok(_) => bail!("{}", t!("download-failed")),
-			Err(err) => {
-				if errors.is_empty() {
-					return Err(err);
-				}
-				return Err(err.context(t!("download-failed")));
-			},
-		};
-		Ok(finished)
+			Err(err) if errors.is_empty() => Err(err),
+			Err(err) => Err(err.context(t!("download-failed"))),
+		}
 	}
 }
 
-fn download_error_key(error: &Error) -> String {
+/// Single source of truth for "did the download succeed". A non-empty error
+/// set always means failure even if other files finished, so the success
+/// summary and the error report can never appear together.
+fn download_succeeded(
+	errors: &BTreeMap<(String, String), usize>,
+	result_ok: bool,
+	finished: usize,
+) -> bool {
+	result_ok && finished > 0 && errors.is_empty()
+}
+
+pub(crate) fn download_error_key(error: &Error) -> String {
 	if let Some(failure) = error
 		.chain()
 		.find_map(|cause| cause.downcast_ref::<HttpStatusFailure>())
@@ -561,6 +581,20 @@ mod tests {
 			.context("Download request failed for 'https://mirror.example/other.deb'");
 		assert_eq!(download_error_key(&err), "HTTP 403");
 		assert_eq!(download_error_key(&err), download_error_key(&other));
+	}
+
+	#[test]
+	fn failed_downloads_never_report_both_errors_and_success() {
+		let mut errors = BTreeMap::new();
+		assert!(download_succeeded(&errors, true, 2));
+		assert!(!download_succeeded(&errors, true, 0));
+		assert!(!download_succeeded(&errors, false, 2));
+
+		errors.insert(("mirror.example".to_string(), "HTTP 404".to_string()), 1);
+		// Even when another file finished (or the error is the only outcome),
+		// a non-empty error set forbids the success summary.
+		assert!(!download_succeeded(&errors, true, 2));
+		assert!(!download_succeeded(&errors, false, 0));
 	}
 
 	#[test]

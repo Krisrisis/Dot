@@ -189,6 +189,7 @@ impl Uri {
 				.with_context(|| t!("file-remove", "path" => format!("{:?}", self.archive)))?;
 		}
 
+		let mut final_errors: Vec<(String, String)> = Vec::new();
 		while let Some((url, domain)) = self.acquire_uri(&domains).await {
 			self.retries = 0;
 
@@ -234,6 +235,8 @@ impl Uri {
 						let deterministic =
 							matches!(status, Some(400 | 401 | 403 | 404 | 405 | 410 | 451));
 						self.retries += 1;
+						let error_key = super::downloader::download_error_key(&err);
+						final_errors.push((domain.to_string(), error_key));
 						self.tx.send(Message::NonFatal {
 							error: err,
 							bytes: self.bytes_downloaded,
@@ -257,19 +260,16 @@ impl Uri {
 				domains.mark_unhealthy(&domain).await;
 			}
 		}
+		// Only a URI that exhausted every mirror is a real failure.
+		// Intermediate failed attempts (recovered by a retry or mirror
+		// failover) are reported to the run loop only for byte accounting,
+		// never as final errors.
+		if !final_errors.is_empty() {
+			self.tx
+				.send(Message::Failed(std::mem::take(&mut final_errors)))?;
+		}
 		self.tx.send(Message::Exit)?;
 		bail!("{}", t!("download-no-uris", "file" => &self.filename))
-	}
-
-	fn send_progress_update(&self, pending: &mut usize, domain: &Option<Arc<str>>) -> Result<()> {
-		if *pending > 0 {
-			let bytes = std::mem::take(pending);
-			self.tx.send(Message::Update {
-				bytes,
-				domain: domain.clone(),
-			})?;
-		}
-		Ok(())
 	}
 
 	/// Downloads the file and returns the hash
@@ -308,42 +308,53 @@ impl Uri {
 		let hash_type = self.hash.as_ref().unwrap_or(&default_hash).str_type();
 		let mut hasher = hashsum::get_hasher(hash_type)?;
 
-		// Iter over the response stream and update the hasher and progress
-		// bars. Progress messages are coalesced so the UI channel does not
-		// receive one message per network chunk; they are flushed on a
-		// size/interval bound and always flushed before returning an error so
-		// rollback accounting in the main loop remains exact.
-		const PROGRESS_UPDATE_BYTES: usize = 256 * 1024;
-		const PROGRESS_UPDATE_INTERVAL: Duration = Duration::from_millis(100);
-		let mut pending_update = 0usize;
-		let mut last_update = Instant::now();
+		// Accumulate incoming chunks and only write them to disk and report
+		// them to the progress channel when a size or time bound is reached.
+		// Disk writes and speed samples therefore happen in coarse batches
+		// instead of chasing every network chunk, which keeps throughput and
+		// ETA estimates stable. Bytes are counted only after the batched write
+		// succeeds, so rollback accounting in the main loop stays exact.
+		const WRITE_BATCH_BYTES: usize = 256 * 1024;
+		const WRITE_BATCH_INTERVAL: Duration = Duration::from_millis(100);
+		let mut batch: Vec<u8> = Vec::with_capacity(WRITE_BATCH_BYTES);
+		let mut last_flush = Instant::now();
 		let stream_result: Result<()> = async {
 			while let Some(chunk) = response
 				.chunk()
 				.await
 				.with_context(|| t!("download-stream-failed", "uri" => url))?
 			{
-				// Write the data to file first; failed writes must not be
-				// counted as transferred bytes.
-				writer.write_all(&chunk).await?;
-				self.bytes_downloaded += chunk.len();
-				hasher.update(&chunk);
-				pending_update += chunk.len();
-
-				if pending_update >= PROGRESS_UPDATE_BYTES
-					|| last_update.elapsed() >= PROGRESS_UPDATE_INTERVAL
+				batch.extend_from_slice(&chunk);
+				if batch.len() >= WRITE_BATCH_BYTES || last_flush.elapsed() >= WRITE_BATCH_INTERVAL
 				{
-					self.send_progress_update(&mut pending_update, &domain)?;
-					last_update = Instant::now();
+					flush_download_batch(
+						&mut batch,
+						&mut writer,
+						&mut hasher,
+						&mut self.bytes_downloaded,
+						&self.tx,
+						&domain,
+					)
+					.await?;
+					last_flush = Instant::now();
 				}
 			}
 			Ok(())
 		}
 		.await;
 
-		let flush_result = self.send_progress_update(&mut pending_update, &domain);
+		if stream_result.is_ok() && !batch.is_empty() {
+			flush_download_batch(
+				&mut batch,
+				&mut writer,
+				&mut hasher,
+				&mut self.bytes_downloaded,
+				&self.tx,
+				&domain,
+			)
+			.await?;
+		}
 		stream_result?;
-		flush_result?;
 		writer.flush().await?;
 
 		if self.size == 0 {
@@ -353,6 +364,32 @@ impl Uri {
 
 		Ok(hasher.finalize_hashsum())
 	}
+}
+
+/// Writes one buffered transfer batch to disk and only then counts, hashes and
+/// reports it. Keeping these steps together means a failed write never inflates
+/// the reported progress or the bytes eligible for rollback.
+async fn flush_download_batch(
+	batch: &mut Vec<u8>,
+	writer: &mut tokio::io::BufWriter<tokio::fs::File>,
+	hasher: &mut hashsum::Hasher,
+	bytes_downloaded: &mut usize,
+	tx: &mpsc::UnboundedSender<Message>,
+	domain: &Option<Arc<str>>,
+) -> Result<()> {
+	if batch.is_empty() {
+		return Ok(());
+	}
+	writer.write_all(batch).await?;
+	let bytes = batch.len();
+	*bytes_downloaded += bytes;
+	hasher.update(batch);
+	tx.send(Message::Update {
+		bytes,
+		domain: domain.clone(),
+	})?;
+	batch.clear();
+	Ok(())
 }
 
 pub struct UriFilter {
@@ -521,27 +558,59 @@ pub(crate) fn preferred_mirror_bases(config: &Config) -> Vec<String> {
 	let Ok(data) = std::fs::read_to_string(path) else {
 		return Vec::new();
 	};
-	parse_preferred_bases(&data)
+	parse_preferred_bases(&data, crate::backend::mode(config))
 }
 
-fn parse_preferred_bases(data: &str) -> Vec<String> {
-	let Ok(sections) = rust_apt::tagfile::parse_tagfile(data) else {
-		return Vec::new();
+fn parse_preferred_bases(data: &str, mode: crate::backend::BackendMode) -> Vec<String> {
+	// Prefer the Rust backend parser (0.20.0+); fall back to the libapt based
+	// tagfile parser when the new parser rejects the file.
+	let rust_uris = if mode.uses_rust() {
+		match crate::backend::sources::parse_deb822(data) {
+			Ok(entries) => Some(
+				entries
+					.into_iter()
+					.filter(|entry| entry.enabled)
+					.flat_map(|entry| entry.uris)
+					.collect::<Vec<_>>(),
+			),
+			Err(error) => {
+				crate::debug!("Rust source parser rejected dot.sources, falling back: {error:#}");
+				None
+			},
+		}
+	} else {
+		None
 	};
-	let mut bases = Vec::new();
-	for section in sections {
-		let Some(uris) = section.get("URIs") else {
+	let uris = match rust_uris {
+		Some(uris) => uris,
+		None => parse_legacy_bases(data),
+	};
+
+	let mut bases: Vec<String> = Vec::new();
+	for uri in uris {
+		if !(uri.starts_with("http://") || uri.starts_with("https://")) {
 			continue;
-		};
-		for uri in uris.split_whitespace() {
-			if (uri.starts_with("http://") || uri.starts_with("https://"))
-				&& !bases.iter().any(|existing| existing == uri)
-			{
-				bases.push(uri.trim_end_matches('/').to_string() + "/");
-			}
+		}
+		let normalized = format!("{}/", uri.trim_end_matches('/'));
+		if !bases.contains(&normalized) {
+			bases.push(normalized);
 		}
 	}
 	bases
+}
+
+fn parse_legacy_bases(data: &str) -> Vec<String> {
+	let Ok(sections) = rust_apt::tagfile::parse_tagfile(data) else {
+		return Vec::new();
+	};
+	let mut uris = Vec::new();
+	for section in sections {
+		let Some(value) = section.get("URIs") else {
+			continue;
+		};
+		uris.extend(value.split_whitespace().map(str::to_string));
+	}
+	uris
 }
 
 #[cfg(test)]
@@ -613,13 +682,39 @@ mod tests {
 
 	#[test]
 	fn dot_sources_uris_are_extracted_as_preferred_bases() {
+		use crate::backend::BackendMode;
+
 		let data = "Types: deb\nURIs: https://mirror.example/ubuntu/ http://backup.example/ubuntu\nSuites: noble\nComponents: main\n";
+		let expected = vec![
+			"https://mirror.example/ubuntu/".to_string(),
+			"http://backup.example/ubuntu/".to_string(),
+		];
+		assert_eq!(parse_preferred_bases(data, BackendMode::Rust), expected);
+		assert_eq!(parse_preferred_bases(data, BackendMode::Legacy), expected);
+		assert_eq!(parse_preferred_bases(data, BackendMode::Auto), expected);
+
+		// Disabled entries are ignored by the Rust parser.
+		let disabled = format!(
+			"{data}\nTypes: deb\nURIs: http://disabled.example/debian/\nSuites: \
+			 stable\nComponents: main\nEnabled: no\n"
+		);
 		assert_eq!(
-			parse_preferred_bases(data),
-			vec![
-				"https://mirror.example/ubuntu/".to_string(),
-				"http://backup.example/ubuntu/".to_string()
-			]
+			parse_preferred_bases(&disabled, BackendMode::Rust),
+			expected
+		);
+	}
+
+	#[test]
+	fn dot_sources_falls_back_to_the_legacy_parser_on_invalid_deb822() {
+		use crate::backend::BackendMode;
+
+		// Missing Suites: the Rust deb822 parser rejects the stanza, while the
+		// legacy tagfile parser still yields the URIs, so preferred mirrors
+		// survive a malformed dot.sources file.
+		let data = "Types: deb\nURIs: https://mirror.example/ubuntu/\nComponents: main\n";
+		assert_eq!(
+			parse_preferred_bases(data, BackendMode::Auto),
+			vec!["https://mirror.example/ubuntu/".to_string()]
 		);
 	}
 

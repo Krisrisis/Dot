@@ -184,6 +184,9 @@ impl Config {
 			Commands::Tree(args) => {
 				self.set_cli_vec(keys::PKG_NAMES, &args.pkg_names);
 			},
+			Commands::Backend(args) => {
+				self.set_cli_bool(keys::MACHINE, args.machine);
+			},
 			Commands::Clean(args) => {
 				self.set_cli_bool("lists", args.lists);
 				self.set_cli_bool("fetch", args.fetch);

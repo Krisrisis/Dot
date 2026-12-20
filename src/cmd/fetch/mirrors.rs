@@ -5,7 +5,9 @@ use reqwest::Client;
 use rust_apt::tagfile::{TagSection, parse_tagfile};
 use tokio::time::Duration;
 
+use super::{net, score};
 use crate::config::Config;
+use crate::{t, warn};
 
 const DEBIAN_MIRRORS_URL: &str = "https://mirror-master.debian.org/status/Mirrors.masterlist";
 const UBUNTU_MIRRORS_URL: &str =
@@ -17,9 +19,14 @@ pub(super) async fn fetch_mirrors(
 	countries: &Option<HashSet<String>>,
 	distro: &str,
 ) -> Result<HashSet<String>> {
-	let client = Client::builder().timeout(Duration::from_secs(15)).build()?;
+	// Mirror list endpoints are large and occasionally flaky; allow a longer
+	// timeout and let `net::get_bytes` retry transient failures.
+	let client = Client::builder()
+		.connect_timeout(Duration::from_secs(10))
+		.timeout(Duration::from_secs(30))
+		.build()?;
 
-	match distro {
+	let fetched = match distro {
 		"debian" => {
 			let arches = config.apt.get_architectures();
 			fetch_tagfile_mirrors(&client, DEBIAN_MIRRORS_URL, countries, |section| {
@@ -30,6 +37,23 @@ pub(super) async fn fetch_mirrors(
 		"ubuntu" => fetch_ubuntu_mirrors(config, countries, &client).await,
 		"devuan" => fetch_tagfile_mirrors(&client, DEVUAN_MIRRORS_URL, countries, devuan_url).await,
 		_ => Ok(HashSet::new()),
+	};
+
+	match fetched {
+		Ok(mirrors) if !mirrors.is_empty() => Ok(mirrors),
+		Ok(_) => Ok(score::fallback_mirrors(distro).into_iter().collect()),
+		Err(error) => {
+			// Fail over to a small built-in list of official mirrors instead of
+			// aborting `dot fetch` when the public list cannot be retrieved.
+			warn!(
+				"{}",
+				t!(
+					"fetch-mirror-list-fallback",
+					"error" => format!("{error:#}")
+				)
+			);
+			Ok(score::fallback_mirrors(distro).into_iter().collect())
+		},
 	}
 }
 
@@ -47,13 +71,8 @@ async fn fetch_ubuntu_mirrors(
 
 	let mut next = Some(UBUNTU_MIRRORS_URL.to_string());
 	while let Some(url) = next {
-		let response = client
-			.get(url)
-			.send()
-			.await?
-			.error_for_status()?
-			.json::<serde_json::Value>()
-			.await?;
+		let body = net::get_bytes(client, &url, net::MIRROR_LIST_ATTEMPTS).await?;
+		let response = serde_json::from_slice::<serde_json::Value>(&body)?;
 
 		for mirror in response["entries"].as_array().into_iter().flatten() {
 			if let Some(url) = ubuntu_url(countries, only_ports, mirror) {
@@ -75,16 +94,11 @@ async fn fetch_tagfile_mirrors(
 	countries: &Option<HashSet<String>>,
 	mirror_url: impl Fn(&TagSection) -> Option<String>,
 ) -> Result<HashSet<String>> {
-	let response = client
-		.get(url)
-		.send()
-		.await?
-		.error_for_status()?
-		.text()
-		.await?;
+	let body = net::get_bytes(client, url, net::MIRROR_LIST_ATTEMPTS).await?;
+	let response = std::str::from_utf8(&body)?;
 	let mut mirrors = HashSet::new();
 
-	for section in parse_tagfile(&response)? {
+	for section in parse_tagfile(response)? {
 		if !country_allowed(countries, &section) {
 			continue;
 		}

@@ -278,8 +278,38 @@ impl<'de> Deserialize<'de> for ColorCode {
 	}
 }
 
-#[derive(Clone, Copy, Serialize, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Modifiers(u16);
+
+impl Serialize for Modifiers {
+	/// Writes modifiers in the same human-readable form `dot.conf` accepts,
+	/// for example `"BOLD | ITALIC"` or `""` for no modifiers. Without this,
+	/// derived serialization emitted a raw bitmask integer that the config
+	/// parser rejected, breaking config migration from `/etc/nala/nala.conf`.
+	fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+	where
+		S: serde::Serializer,
+	{
+		const NAMES: &[(Modifiers, &str)] = &[
+			(Modifiers::BOLD, "BOLD"),
+			(Modifiers::DIM, "DIM"),
+			(Modifiers::ITALIC, "ITALIC"),
+			(Modifiers::UNDERLINED, "UNDERLINED"),
+			(Modifiers::SLOW_BLINK, "SLOW_BLINK"),
+			(Modifiers::RAPID_BLINK, "RAPID_BLINK"),
+			(Modifiers::REVERSED, "REVERSED"),
+			(Modifiers::HIDDEN, "HIDDEN"),
+			(Modifiers::CROSSED_OUT, "CROSSED_OUT"),
+		];
+		let names = NAMES
+			.iter()
+			.filter(|(flag, _)| self.contains(*flag))
+			.map(|(_, name)| *name)
+			.collect::<Vec<_>>()
+			.join(" | ");
+		serializer.serialize_str(&names)
+	}
+}
 
 impl Modifiers {
 	pub const BOLD: Self = Self(1 << 0);
@@ -301,6 +331,12 @@ impl Modifiers {
 	pub fn is_empty(self) -> bool { self.0 == 0 }
 
 	fn insert(&mut self, other: Self) { self.0 |= other.0 }
+}
+
+impl std::ops::BitOr for Modifiers {
+	type Output = Self;
+
+	fn bitor(self, other: Self) -> Self { Self(self.0 | other.0) }
 }
 
 fn bold() -> Modifiers { Modifiers::bold() }
@@ -372,6 +408,26 @@ impl<'de> Deserialize<'de> for Modifiers {
 				E: de::Error,
 			{
 				self.visit_str(&value)
+			}
+
+			// Older dot versions serialized modifiers as a raw bitmask when
+			// migrating `/etc/nala/nala.conf`; keep those files loadable.
+			fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E>
+			where
+				E: de::Error,
+			{
+				u16::try_from(value)
+					.map(Modifiers)
+					.map_err(|_| E::custom(t!("color-modifier-expected")))
+			}
+
+			fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E>
+			where
+				E: de::Error,
+			{
+				u64::try_from(value)
+					.map_err(|_| E::custom(t!("color-modifier-expected")))
+					.and_then(|value| self.visit_u64(value))
 			}
 
 			fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
@@ -717,6 +773,40 @@ impl Target {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[derive(Debug, PartialEq, Serialize, Deserialize)]
+	struct ModifierHolder {
+		modifier: Modifiers,
+	}
+
+	#[test]
+	fn modifiers_serialize_as_parsable_strings_and_roundtrip() {
+		let bold_italic = Modifiers::BOLD | Modifiers::ITALIC;
+		let text = toml::to_string(&ModifierHolder {
+			modifier: bold_italic,
+		})
+		.unwrap();
+		assert_eq!(text.trim(), "modifier = \"BOLD | ITALIC\"");
+		let parsed: ModifierHolder = toml::from_str(&text).unwrap();
+		assert_eq!(parsed.modifier, bold_italic);
+
+		let empty_text = toml::to_string(&ModifierHolder {
+			modifier: Modifiers::empty(),
+		})
+		.unwrap();
+		assert_eq!(empty_text.trim(), "modifier = \"\"");
+		let parsed: ModifierHolder = toml::from_str(&empty_text).unwrap();
+		assert!(parsed.modifier.is_empty());
+	}
+
+	#[test]
+	fn legacy_numeric_modifiers_still_load() {
+		let parsed: ModifierHolder = toml::from_str("modifier = 1").unwrap();
+		assert_eq!(parsed.modifier, Modifiers::BOLD);
+		let parsed: ModifierHolder = toml::from_str("modifier = 0").unwrap();
+		assert!(parsed.modifier.is_empty());
+		assert!(toml::from_str::<ModifierHolder>("modifier = 70000").is_err());
+	}
 
 	#[test]
 	fn color_resets_when_enabled() {

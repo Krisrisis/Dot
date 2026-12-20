@@ -50,6 +50,26 @@ summary-disk-required-value = 所需空间: { $size }
 summary-disk-free-value = 释放空间: { $size }
 
 summary-nothing = dot 无事可做。
+summary-up-to-date = 所有软件包均为最新
+hook-missing = 跳过 APT 钩子 '{ $hook }'：找不到程序 '{ $program }'
+fetch-request-failed = 请求 '{ $url }' 失败：{ $error }
+fetch-mirror-list-fallback = 无法获取镜像列表（{ $error }），回退到内置镜像
+fetch-no-healthy-mirrors = 没有镜像通过健康检查
+
+backend-title = dot 后端
+backend-metric = 组件
+backend-value = 状态
+backend-mode = 当前后端
+backend-resolver = 依赖求解器
+backend-installer = 安装器
+backend-sources = 软件源
+backend-sources-value = { $files } 个文件，{ $entries } 条目（{ $enabled } 个启用）
+backend-indexes = Packages 索引
+backend-indexes-value = { $files } 个文件，{ $packages } 个包（跳过 { $skipped } 个）
+backend-status = dpkg 状态库
+backend-status-value = { $packages } 条记录，{ $installed } 个已安装
+backend-version-check = 版本比较
+backend-version-value = { $agree }/{ $checks } 与 libapt 一致
 
 summary-essential = 以下软件包必不可少！
 
@@ -642,6 +662,7 @@ tree-metric-installed = 已安装
 tree-metric-suggested = 仅建议
 tree-metric-depth = 最大深度
 tree-tag-installed = （已安装）
+tree-tag-upgrade = （升级）
 tree-tag-suggested = [建议安装，未安装]
 tree-tag-cycle = （循环依赖）
 
