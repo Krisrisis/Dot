@@ -22,6 +22,8 @@ dot (1.9.3) unstable; urgency=medium
     space after every emoji and add headings to download/history output.
   * Generate manpages with the dot-specific description and current version,
     and keep stale incremental build outputs from overwriting them.
+  * Point the package Homepage/Vcs fields at the dot repository instead of
+    the upstream Nala project.
 
  -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 18:00:00 +0800
 

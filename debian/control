@@ -78,9 +78,9 @@ Build-Depends:
   librust-toml-1+default-dev (>= 1.1.4) <!upstream-cargo>,
 Rules-Requires-Root: no
 Standards-Version: 4.7.4
-Homepage: https://gitlab.com/volian/nala
-Vcs-Git: https://gitlab.com/volian/nala.git
-Vcs-Browser: https://gitlab.com/volian/nala
+Homepage: https://github.com/Krisrisis/Dot
+Vcs-Git: https://github.com/Krisrisis/Dot.git
+Vcs-Browser: https://github.com/Krisrisis/Dot
 X-Cargo-Crate: dot
 
 Package: dot
