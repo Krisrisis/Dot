@@ -1,0 +1,9 @@
+Package: recommends-or-main
+Version: 1.0
+Section: misc
+Priority: optional
+Architecture: all
+Maintainer: dot Test Fixture <dot@example.invalid>
+Recommends: recommends-or-bad | recommends-or-good
+Description: Package with alternative recommendations
+ The first recommendation is uninstallable while the second is valid.

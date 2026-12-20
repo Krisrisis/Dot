@@ -1,0 +1,9 @@
+Package: dot-history-test
+Version: 1.0
+Section: misc
+Priority: optional
+Architecture: all
+Maintainer: dot Test Fixture <dot@example.invalid>
+Installed-Size: 1
+Description: Local package for dot history integration tests
+ This package has no payload or dependencies.

@@ -1,0 +1,5 @@
+Package: dot-history-interrupt
+Version: 1.0
+Architecture: all
+Maintainer: dot Tests <noreply@example.invalid>
+Description: dot history interrupted postinst fixture

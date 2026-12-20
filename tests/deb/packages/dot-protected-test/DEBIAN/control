@@ -1,0 +1,6 @@
+Package: dot-protected-test
+Version: 1.0
+Architecture: all
+Maintainer: dot Tests <noreply@example.invalid>
+Protected: yes
+Description: dot protected package safety fixture

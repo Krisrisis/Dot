@@ -1,0 +1,11 @@
+╭────────────────────  ⬇️ (4 / 6) : Downloading Packages  ─────────────────────╮
+│ Last completed: libssl3t64_3.5.1-1_amd64.deb                                 │
+│ [#################             ] 57% 19.9 MB/34.6 MB                         │
+│ Packages:  43/80                      Speed:     6.6 MB/s                    │
+│ Remaining: 3s                         Elapsed:   3s                          │
+│ Mirrors                       Connections     Average         State          │
+│ deb.debian.org                3/3             12.6 MB/s       downloading    │
+│ deb.volian.org                2/3             7.3 MB/s        downloading    │
+│ mirror.example                0/3             —               starting       │
+│ +1 more mirrors · 5 active connections                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯

@@ -1,0 +1,4 @@
+debian/completions/dot.fish usr/share/dot/completions/
+debian/completions/_dot usr/share/dot/completions/
+debian/completions/dot.bash usr/share/dot/completions/
+dot.conf etc/dot/

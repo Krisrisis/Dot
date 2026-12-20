@@ -1,0 +1,6 @@
+Package: dot-whiptail-test
+Version: 1.0
+Architecture: all
+Maintainer: dot Test
+Depends: whiptail
+Description: Exercise whiptail through dot

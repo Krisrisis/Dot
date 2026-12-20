@@ -1,0 +1,13 @@
+================================================================
+Summary
+================================================================
+
+[1/6] Updating Package List
+[1/3] Reading package lists
+[OK] 4 packages upgradable, 0 held back ,
+[Ready] 3 packages will be upgraded ,
+Fetched 212 kB in 1s (198 kB/s) ;
+
+--------------------------------
+
+[6/6] All Done.

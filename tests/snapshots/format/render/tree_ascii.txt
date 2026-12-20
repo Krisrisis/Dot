@@ -1,0 +1,6 @@
+vlc 3.0.20-3build1
+|-- libvlccore9 3.0.20-3build1
+|   |-- libc6 (already installed)
+|   `-- libvlc5 (already installed)
+|-- vlc-data 3.0.20-3build1
+`-- vlc-plugin-qt 3.0.20-3build1 [suggested, not installed]

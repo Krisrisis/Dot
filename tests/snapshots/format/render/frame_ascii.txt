@@ -1,0 +1,4 @@
++- Updating Package List ----------------------------------------+
+|No Change: http://archive.ubuntu.com/ubuntu resolute InRelease  |
+|Updated:   http://security.ubuntu.com/ubuntu resolute-securit...|
++----------------------------------------------------------------+

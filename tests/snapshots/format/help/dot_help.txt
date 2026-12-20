@@ -1,0 +1,35 @@
+Commandline front-end for libapt-pkg
+
+Usage: dot [OPTIONS] [COMMAND]
+
+Commands:
+  list          List all packages or only packages based on the provided name
+  search        Like `List`, but uses regex and searches package descriptions
+  show          Show information about one or more packages
+  policy        Show pin/priority information about one or more packages
+  clean         Removes the local archive of downloaded package files
+  download      Downloads a package to the current directory
+  history       View or replay stored package transaction history
+  fetch         Fetch fast mirrors for the current distribution
+  update        Update the package lists
+  upgrade       Upgrade packages
+  full-upgrade  Upgrade packages, allowing removals to resolve dependency changes
+  safe-upgrade  Upgrade packages without installing or removing packages
+  install       Install Packages
+  remove        Remove Packages
+  purge         Remove packages and their configuration files
+  autoremove    Automatically remove unnecessary packages
+  autopurge     Remove unnecessary packages and their configuration files
+  help          Print this message or the help of the given subcommand(s)
+
+Options:
+  -v, --verbose          Disable scrolling text and print extra information
+      --debug            Print debug statements for solving issues
+  -c, --config <FILE>    Specify a different configuration file
+      --tui              Enable optional full-screen interfaces
+      --no-tui           Disable optional full-screen interfaces
+  -o, --option <OPTION>  Passthrough Apt configurations
+      --color <COLOR>    Set color mode (always, never, auto) [default: auto] [possible values: auto, always, never]
+      --no-color         Disable color output
+  -h, --help             Print help
+  -V, --version          Print version

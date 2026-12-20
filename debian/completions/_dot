@@ -1,0 +1,5 @@
+#compdef dot
+
+if (( $+commands[dot] )); then
+  source <(COMPLETE=zsh dot)
+fi

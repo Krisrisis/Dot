@@ -1,0 +1,16 @@
+╭───────────────────────────────────  dot Fetch  ────────────────────────────────────╮
+│              ╭────────────────── Mirrors ───────────────────╮╭ Score╮              │
+│              │                                              ││      │              │
+│              │✓ https://mirror.example/ubuntu/very/long/path││12 ms │              │
+│              │☐ https://中文.example/镜像源                 ││7 ms  │              │
+│              │☐ https://fast.example/                       ││3 ms  │              │
+│              │                                              ││      │              │
+│              │                                              ││      │              │
+│              │                                              ││      │              │
+│              │                                              ││      │              │
+│              ╰──────────────────────────────────────────────╯╰──────╯              │
+╰────────────────────────────────────────────────────────────────────────────────────╯
+
+         Score is how many milliseconds it takes to download the Release file.
+
+ Use ↓↑ to move, Space to select/unselect, Home/End to go top/bottom, q/Enter to exit.

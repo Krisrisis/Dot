@@ -1,0 +1,25 @@
++- bash -------------------------------+
+|Package:        bash                  |
+|Version:        5.3-2ubuntu1          |
+|Architecture:   amd64                 |
+|Installed-Size: 2 MB                  |
+|Maintainer:     Ubuntu Developers     |
+|                <ubuntu-devel-discuss@|
+|                lists.ubuntu.com>     |
+|Attributes:     [Installed, Local]    |
+|Description:    GNU Bourne Again SHell|
+|                Bash is an            |
+|                sh-compatible command |
+|                language interpreter. |
++--------------------------------------+
+
+========================================
+Dependencies
+========================================
+
+Depends
+|-- base-files (>= 2.1.12)
+`-- debianutils (>= 5.6-0.1)
+PreDepends
+|-- libc6 (>= 2.38)
+`-- libtinfo6 (>= 6)

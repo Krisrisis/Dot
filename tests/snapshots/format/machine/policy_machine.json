@@ -1,0 +1,12 @@
+{
+  "package_files": [
+    {
+      "priority": 100,
+      "source": "/dev/null",
+      "release": "release a=now",
+      "site": null,
+      "downloadable": false
+    }
+  ],
+  "pinned_packages": []
+}

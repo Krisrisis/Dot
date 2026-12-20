@@ -1,0 +1,14 @@
+{
+  "uris": [
+    "https://mirror.example/ubuntu/pool/main/d/demo/demo_1.0_amd64.deb",
+    "http://archive.ubuntu.com/ubuntu/pool/main/d/demo/demo_1.0_amd64.deb"
+  ],
+  "size": 2097152,
+  "archive": "/var/cache/apt/archives/demo_1.0_amd64.deb",
+  "partial": "/var/cache/apt/archives/partial/demo_1.0_amd64.deb",
+  "hash": {
+    "Sha256": "abababababababababababababababababababababababababababababababab"
+  },
+  "filename": "demo_1.0_amd64.deb",
+  "retries": 0
+}

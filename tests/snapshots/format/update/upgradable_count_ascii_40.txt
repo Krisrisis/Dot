@@ -1,0 +1,4 @@
++- Upgradable Packages ----------------+
+|2 packages can be upgraded. Run 'dot  |
+|list --upgradable' to see them.       |
++--------------------------------------+

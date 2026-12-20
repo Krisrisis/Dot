@@ -104,15 +104,44 @@ Debian 包将 `/etc/dot/dot.conf` 作为 conffile 管理。升级时，dpkg 会�
 
 旧版兼容：若 `/etc/dot/dot.conf` 不存在而旧的 `/etc/nala/nala.conf` 存在，dot 会回退读取旧配置并给出告警，同时映射 `simple_summary`、`filesize_binary`、`scrolling_text` 并忽略 `transfer_speed_bits`。历史默认保存在 `/var/lib/dot/history`；当该目录不存在而旧的 `/var/lib/nala/history`（及其同级 `history.json`）存在时，dot 会一次性迁移旧历史，且已有 dot 历史目录始终优先。`--history-dir` 优先于 `DOT_HISTORY_DIR`；未设置 `DOT_HISTORY_DIR` 时仍兼容 `NALA_HISTORY_DIR`，但会给出弃用告警。
 
-## 开发
+## 构建与安装
 
-首先安装系统依赖：
+系统依赖（Debian / Ubuntu）：
 
 ```sh
-sudo apt-get install g++ libapt-pkg-dev pkgconf libssl-dev codespell
+sudo apt-get install g++ libapt-pkg-dev pkgconf libssl-dev
 ```
 
-构建与测试（需要支持 edition 2024 的 Rust 工具链）：
+需要 Rust 工具链（stable，支持 edition 2024；可通过 rustup 安装）。在仓库根目录构建并安装：
+
+```sh
+# release 构建
+cargo build --locked --release
+sudo install -Dm755 target/release/dot /usr/local/bin/dot
+
+# 或使用 LTO 配置构建
+cargo build --locked --profile=lto
+sudo install -Dm755 target/lto/dot /usr/local/bin/dot
+```
+
+如需构建 Debian 安装包，安装 `just` 与 Debian 打包依赖后执行：
+
+```sh
+just deb
+sudo apt install ./dist/debian/dot_*.deb
+```
+
+Debian 安装包会检测 `/usr/bin/dot` 冲突（例如系统已安装 Graphviz）。在交互式终端中安装时会列出 5 个处理选项：使用 `dot-apt`、使用 `dot-pkg`、自定义命令名、接管 `dot`（备份并在卸载时恢复现有 `/usr/bin/dot`），或撤回安装并卸载 dot 包；非交互环境默认使用 `dot-apt`。
+
+## 开发
+
+在构建依赖基础上，额外安装开发检查工具：
+
+```sh
+sudo apt-get install codespell
+```
+
+构建与测试：
 
 ```sh
 cargo build --locked

@@ -1,0 +1,4 @@
+[ OK ] demo 1.0 (unpacked) ,
+[ OK ] demo 1.0 (configured) ,
+[ OK ] libc6 2.39-0ubuntu8.3 (configured) ,
+[ OK ] libc6 2.39-0ubuntu8.3 (configured) ,

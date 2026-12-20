@@ -1,0 +1,24 @@
+╭───────────────────────────────  dot Upgrade  ────────────────────────────────╮
+│ 📦 Install ⬆️ Upgrade 📋 Held                                                │
+│ ╭──────────────────────────────────────────────────────────────────────────╮ │
+│ │Package        Old Version New Version Size                               │ │
+│ │libssl3t64       3.2.1-3     3.2.1-4   4 kB                               │ │
+│ │中文包名称很长     0.9         1.0     2 kB                               │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│  📦 Install:          1 Pkgs           (↑) move up | (↓) move down           │
+│  ⬆️ Upgrade:          2 Pkgs         (→) next tab | (←) previous tab         │
+│  📋 Held:             1 Pkgs (Enter) show changelog | (s) show version info  │
+│                                       (q) quit | (y) start upgrade           │
+│  Total download size:   3 MB                                                 │
+│  Disk space required:   4 MB                                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯

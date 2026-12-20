@@ -1,0 +1,6 @@
++- Updating Package Lists -------------+
+|No Change: http://archive.ubuntu.co...|
+|Updated: http://security.ubuntu.com...|
+|Error: https://mirror.example.inval...|
+|404  File not found                   |
++--------------------------------------+

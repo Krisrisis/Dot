@@ -1,0 +1,731 @@
+dot (0.19.0) unstable; urgency=medium
+
+  * Rename the project, binary, configuration, history, APT source and
+    environment paths to dot, with legacy Nala configuration and history
+    compatibility.
+  * Overhaul human-readable output with shared rounded/ASCII frames, tables,
+    step plans, progress frames, decimal units by default and terminal
+    capability fallbacks (TERM=dumb, non-TTY, non-UTF-8, NO_COLOR).
+  * Unify show, list, policy and fetch output while keeping --machine, JSON
+    and --print-uris output free of formatting.
+  * Improve display-width handling for CJK, emoji, combining characters and
+    truncated long text.
+
+ -- Blake Lee <blake@volian.org>  Sat, 19 Dec 2026 21:50:10 +0800
+
+dot (0.18.6) unstable; urgency=medium
+
+  * Use the system OpenSSL libraries for HTTPS connections.
+  * Replace chrono with time for transaction history timestamps.
+  * Update locked Rust dependencies and run cargo audit in CI.
+
+ -- Blake Lee <blake@volian.org>  Tue, 15 Dec 2026 22:56:56 -0600
+
+dot (0.18.5) unstable; urgency=medium
+
+  * Allow building with rust-apt 0.12 while retaining support for 0.11.3.
+
+ -- Blake Lee <blake@volian.org>  Mon, 14 Dec 2026 19:33:00 -0600
+
+dot (0.18.4) unstable; urgency=medium
+
+  * Load extensionless APT authentication files in auth.conf.d, including
+    credentials used by Ubuntu Pro.
+
+ -- Blake Lee <blake@volian.org>  Thu, 03 Dec 2026 23:39:18 -0600
+
+dot (0.18.3) unstable; urgency=medium
+
+  * Follow the installed APT frontend's solver default and preserve APT
+    recommends/suggests settings (GitLab: #360).
+  * Support -t/--target-release across package transactions and reject invalid
+    APT policy cleanly (GitLab: #363).
+  * Preserve non-terminal stdin for dpkg so conffile prompts handle EOF
+    without hanging (GitLab: #304).
+  * Show local .deb metadata and correct human-readable package sizes
+    (GitLab: #245).
+  * Add install --only-upgrade (GitLab: #328) and local .deb path completion
+    for install and show/info.
+  * Fix inline progress flicker and unwanted bidirectional isolation marks
+    in terminal output (GitLab: #376).
+
+ -- Blake Lee <blake@volian.org>  Thu, 05 Nov 2026 14:32:36 -0600
+
+dot (0.18.2) unstable; urgency=medium
+
+  * Fix upgrade hangs after dpkg finishes by handling queued terminal output
+    and EOF reliably (GitLab: #374).
+  * Use terminal foreground colors by default so regular text and headings
+    remain readable on light themes (GitLab: #373).
+
+ -- Blake Lee <blake@volian.org>  Wed, 21 Oct 2026 23:55:13 -0500
+
+dot (0.18.1) unstable; urgency=medium
+
+  * Fix rebuilder test failures by using a private installed-status and
+    package-index fixture instead of assuming apt is installed on the host.
+  * Make output assertions independent of the builder's locale, accounting
+    for translated labels, clipping, and Unicode terminal widths.
+  * Add German-locale and empty-host-APT-cache unit-test checks to package CI.
+  * Keep optimized LTO settings as the default for Debian rebuilds while
+    using faster unoptimized builds with debug checks for branch CI.
+
+ -- Blake Lee <blake@volian.org>  Sat, 10 Oct 2026 12:42:57 -0500
+
+dot (0.18.0) unstable; urgency=medium
+
+  * Release the Rust implementation for Debian Sid, replacing Python dot.
+  * Serialize mutating operations with APT's frontend lock from planning
+    through transaction completion.
+  * Enforce archive-space, held-package, downgrade, and protected-package
+    safeguards; propagate hook failures and preserve failed history records.
+  * Handle cancellation and terminal cleanup safely.
+  * Avoid invalid repository-index lookups for installed-package status
+    in text and JSON policy output.
+  * Support private repository downloads with APT auth.conf credentials.
+  * Honor APT proxy auto-detection and per-host direct connections.
+  * Reject failed HTTP responses and malformed Release files when scoring
+    mirrors.
+  * Add Ukrainian and Georgian translations and complete all active catalogs.
+  * Derive confirmation hints and accepted keys from the translations in
+    both plain output and the release-information TUI.
+  * Document Python configuration migration and legacy history preservation
+    in NEWS; remove misleading Cargo installation advice from README.
+  * Build with Debian Sid's packaged Rust dependencies and validate package
+    operations through the Debian integration suites.
+
+ -- Blake Lee <blake@volian.org>  Fri, 09 Oct 2026 21:34:18 -0500
+
+dot (0.17.2) UNRELEASED; urgency=medium
+
+  * Prepare the next Rust canary release.
+  * Build the official package with Rust crates from Debian Sid.
+  * Keep crates.io dependency builds available through the upstream-cargo
+    build profile.
+  * Use enhanced inline progress by default while keeping full-screen
+    interfaces optional.
+  * Skip implicit autoremove under --assume-yes unless --autoremove is given.
+  * Fix revision-only version differences and stale dot.sources references.
+  * Document checksummed direct URL installs.
+
+ -- Blake Lee <blake@volian.org>  Thu, 10 Sep 2026 00:38:59 -0500
+
+dot (0.17.1) unstable; urgency=medium
+
+  [ Changes ]
+  * Retire `history --installed` and `list/search -N/--dot-installed`.
+    Rust history records requested targets per transaction instead of
+    maintaining a separate dot-installed package list.
+  * Restore `history info` with `history show` as a compatibility alias.
+  * Count configured packages as altered while excluding them from undo/redo.
+  * Make plain output the default while keeping the TUI opt-in.
+  * Restore the full_upgrade and update_show_packages configuration behavior.
+  * Keep the dist-upgrade, uninstall, and info compatibility aliases and
+    restore search --names, --no-color, and autoremove --config.
+  * Retire --raw-dpkg, --license, and the unrelated download --fetch option.
+
+  [ Bug Fixes ]
+  * Support architecture-qualified package installs.
+  * Improve downloader retry handling.
+  * Report unsatisfied install dependencies.
+  * Reject unknown configuration fields and stop ignoring existing malformed
+    or unreadable configuration files.
+  * Honor CARGO_TARGET_DIR throughout Debian package builds.
+  * Limit automatic mirror selection to three by default and reject --auto 0.
+  * Support direct package URLs containing ports and servers that do not
+    provide HEAD or Content-Length responses.
+
+ -- Blake Lee <blake@volian.org>  Mon, 27 Jul 2026 02:14:41 +0000
+
+dot (0.17.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Switch the development package from the Python implementation to Rust.
+  * Archive the Python implementation under legacy/python.
+  * Keep TOML configuration with a typed Rust schema.
+  * Add Rust-based Debian packaging and command documentation.
+
+ -- Blake Lee <blake@volian.org>  Wed, 20 May 2026 00:00:00 -0500
+
+dot (0.16.0) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Fix local repositories not working
+  * Fix dot returning 0 when not continuing (closes: #1073575)
+
+  [ Changes ]
+  * Modernize apt sources
+
+ -- Blake Lee <blake@volian.org>  Mon, 21 Apr 2025 02:40:54 +0000
+
+dot (0.15.4) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Fix crash caused by unexpected fields in mirror file
+
+  [ Changes ]
+  * Update Turkish translations
+  * Add downloading from URL in man pages
+
+ -- Blake Lee <blake@volian.org>  Sun, 01 Sep 2024 23:32:18 +0000
+
+dot (0.15.3) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Fix clean potentially wiping /
+
+  [ Changes ]
+  * Add French translations
+
+ -- Blake Lee <blake@volian.org>  Mon, 03 Jun 2024 05:27:38 +0000
+
+dot (0.15.2) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Fix wrong formatting in pt_BR translation
+  * Fix index error when diff same version
+  * Fix dot writing history despite dpkg failing
+
+ -- Blake Lee <blake@volian.org>  Fri, 10 May 2024 03:14:22 +0000
+
+dot (0.15.1) unstable; urgency=medium
+
+  [ Changes ]
+  * Update Swedish translations
+
+  [ Bug Fixes ]
+  * Fix shell completion failing due to help pages
+
+ -- Blake Lee <blake@volian.org>  Mon, 29 Jan 2024 10:13:54 -0600
+
+dot (0.15.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Update translations
+  * Improve version diff coloring
+  * Add `--color / --no-color` switch
+
+  [ Bug Fixes ]
+  * Fix local install chooses wrong deps sometimes
+  * Fix no dpkg title when using upgrade alias
+  * Fix dot sometimes installs wrong dependencies
+  * Fix dot not updating package lists with upgrade aliases
+  * Fix apt config containing duplicate hooks
+  * Fix aliases `--help` not showing manpage
+  * Fix downloads failing if `/var/cache/apt/archives` doesn't exist
+  * Fix fetch asking on `--auto` to write file
+  * Fix wrong key in some translations
+  * Fix help without sub command not showing man page
+  * Fix dot waiting for input and not showing prompts
+  * Fix `dot history` hanging on permission error (closes: #1041826, #1041821)
+
+ -- Blake Lee <blake@volian.org>  Tue, 23 Jan 2024 23:37:08 -0600
+
+dot (0.14.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Add `dist-upgrade` and `full-upgrade` alias
+  * Add config option to change default mode
+
+  [ Bug Fixes ]
+  * Fix crash when listchanges frontend is set to text
+  * Fix fetch not adding non-free-firmware
+  * Fix hang during download when using mirror+file URI
+
+ -- Blake Lee <blake@volian.org>  Mon, 09 Oct 2023 21:05:26 -0500
+
+dot (0.13.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Add Chinese translations
+  * Update German and Portuguese translations
+  * Add `--target-release`/`-t` switch
+
+  [ Bug Fixes ]
+  * Fix unable to download packages from authenticated repos
+  * Fix error when proxy is set to "false"
+
+ -- Blake Lee <blake@volian.org>  Sat, 27 May 2023 19:50:09 -0500
+
+dot (0.12.3) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Fix show listing each version as installed
+  * Fix default httpx agent failing some downloads
+
+ -- Blake Lee <blake@volian.org>  Sat, 25 Feb 2023 15:26:46 -0600
+
+dot (0.12.2) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Deadlock when using dialog as the debconf frontend
+  * `--option` reverting `--update` to config value
+
+ -- Blake Lee <blake@volian.org>  Wed, 08 Feb 2023 20:37:24 -0600
+
+dot (0.12.1) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Add python3-debian as a dependency (closes: #1028245)
+  * Missing `-d` switch (closes: #1022274, #1022275)
+
+ -- Blake Lee <blake@volian.org>  Wed, 11 Jan 2023 21:45:57 -0600
+
+dot (0.12.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Add Turkish translation
+  * Allow fetch to accept ranges and comma separation
+  * List and Search work slightly differently. See man page
+  * Remove prompt for kept back pkgs during an upgrade
+  * Show Remove and Auto-Remove packages last during the summary
+  * Add a more condensed summary accessed by config option or `--simple`
+  * Allow installing .deb by passing a URL.
+  * Add prompt for unauthenticated local debs.
+
+  [ Bug Fixes ]
+  * Fetch sometimes adding duplicate entries
+  * Update summary showing `0 Bytes/s`
+  * Ask prompt not accepting `yes` or English when in different locals
+  * Informing a reboot is needed when it is not
+  * Fix transfer_speed_bits type in config
+  * Update summary not showing bits when enabled in config
+  * Unable to select version if available in multiple repos
+  * Search end-of-text regexp not finding matches
+  * Search printing duplicate results
+  * Python site packages causing dot to crash
+  * Crash if local .deb is missing installed size
+  * Claiming all pkgs are up to date when lock fails
+  * Unable to install packages from a local repository
+  * `--install-suggests` missing from man pages
+  * Search not respecting `--all-arches` switch
+  * Search displaying wrong origin occasionally
+  * Fix exception when shell completion fails
+
+ -- Blake Lee <blake@volian.org>  Tue, 20 Dec 2022 19:56:01 -0600
+
+dot (0.11.1) unstable; urgency=medium
+
+  [ Changes ]
+  * Use source epoch for man page date
+
+ -- Blake Lee <blake@volian.org>  Tue, 02 Aug 2022 22:37:07 -0400
+
+dot (0.11.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Lower `fetch` concurrent tests from 50 to 25 improving consistency
+  * Config option to list upgradable packages after `update`
+  * Support for Devuan mirrors into `fetch`
+  * Default to foss repos instead of non-free for Debian
+  * Support Termux environment
+  * Add glob and regex support to `list`/`search`
+  * Config option to change between decimal and binary for downloads
+  * Config option to change download speed from bytes to bits
+  * Add `g/` and `r/` prefixes to specify glob and regex
+    respectively with `list` and `search`
+  * Default to HTTPS mirrors for `fetch`
+  * Add `--https-only` switch to `fetch` to only get HTTPS mirrors
+  * Determine distro and release by using the Debian/Ubuntu keyring package.
+    This change should allow all children distros to be supported so long as
+    they remain tied to their parent repositories
+
+  [ Bug Fixes ]
+  * Not able to pass options containing `=` to `apt` with `--option`
+  * Exception with `typer` on commands that use `--option`
+  * `--country` switch for `fetch` is case sensitive
+  * No error when unable to find suitable mirrors
+  * `debconf` prompts not showing and hanging on some systems
+  * `fetch` crashing if there is a directory in `sources.list.d/`
+  * New line not printing at the end of a transaction on some terminals
+
+ -- Blake Lee <blake@volian.org>  Mon, 01 Aug 2022 19:17:19 -0400
+
+dot (0.10.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Add config option to pass arguments to install hooks
+  * Use man pages for `--help` menu
+  * Add `assume_yes` configuration option
+
+  [ Bug Fixes ]
+  * `upgrade` fails sometimes when using install hooks
+  * Local .debs cannot be installed
+  * `fetch` sometimes crashing on a bad mirror
+  * Lowered refresh rate to minimize flicker
+  * .debs without a reported size are uninstallable
+  * `history` sometimes overwriting entries
+  * `upgrade --exclude` not working at all
+  * Local .debs not installing recommended pkgs
+
+ -- Blake Lee <blake@volian.org>  Tue, 19 Jul 2022 00:03:28 -0400
+
+dot (0.9.1) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * `upgrade` fails sometimes when using install hooks
+  * `autoremove` and `autopurge` commands not working
+  * Unable to `upgrade` if there is an issue with any repository
+
+ -- Blake Lee <blake@volian.org>  Thu, 09 Jun 2022 10:47:49 -0400
+
+dot (0.9.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Add a version `diff` in the new version column to increase readability
+  * Change config file to `toml`. This is a breaking change, the older config
+    file will not work
+  * Add configuration option to disable auto updating the package cache when
+    running the `upgrade` command (Closes: #1010913)
+  * Add configuration option for pre and post install hooks
+
+  [ Bug Fixes ]
+  * dot stating that it was unable to determine why packages were
+    held even if it was able too
+  * `fetch` ask prompt not defaulting to yes
+  * Exception when using tab completion if the `pkgcache.bin` file
+    has not been generated.
+
+ -- Blake Lee <blake@volian.org>  Mon, 23 May 2022 15:53:49 -0400
+
+dot (0.8.2) unstable; urgency=medium
+
+  [ Changes ]
+  * Add helper for common incorrect commands
+  * Correctly attribute original author of `apt-metalink` in
+    the Debian copyright file
+
+  [ Bug Fixes ]
+  * Exception when filtering user installed package list
+  * Unable to continue upgrade if packages have been kept back
+  * Not handling broken install during upgrade
+
+ -- Blake Lee <blake@volian.org>  Fri, 06 May 2022 12:43:00 -0400
+
+dot (0.8.1) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * KeyError exception when installing local `.deb` files
+  * Packages that can be autoremoved not showing in the transaction
+    summary when they won't be removed.
+
+ -- Blake Lee <blake@volian.org>  Sun, 24 Apr 2022 20:44:14 -0400
+
+dot (0.8.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Add `-n --names`, `-i --installed`, `-u --upgradable`, `-v --virtual`
+    to the `search` command
+  * Add `list` command which shares all switches with the `search` command
+    except for `-n, \--names` and `-A, --all-arches`
+  * Perf: Replace `fetch` ping subprocesses with httpx to grab Release file
+    this is a more meaningful metric than just pure latency
+  * Add default interactive menu for `fetch`. The old style can be accessed
+    by using `--auto`
+  * Add `--purge` switch to purge any package that would be removed
+  * Add `--lists` and `--fetch` to `clean` command. This will remove the
+    package lists from `update` and the sources from `fetch` respectively
+  * Replace `argparser` with `typer`
+  * Remove a lot of bloated `dpkg` switches and add `-o --option`
+  * Perf: Optimize the `search` command so it's a little faster. In my tests
+    search times took half as long
+  * Remove options to update the cache from `show`, `list` and `search`
+  * Raise max connections per mirror to 3. This helps when downloading
+    a lot of small files.
+  * Add lock file so you can't run two instances of `dot` where packages
+    will be manipulated
+  * Add `purged` section to the history file to keep track of when
+    a transaction is a purge vs remove
+  * Add `User-Installed` section to the history file to keep track of
+    packages explicitly installed with `dot`. This will not add their
+    dependencies into the list, only what was specified to be installed.
+    Packages installed with `apt` will not make it into this list, but
+    packages removed with `apt` will be removed the next time `dot` writes
+    the history file
+  * Add `history --installed` to view these packages. And `--dot-installed`
+    for the `list` and `search` commands
+  * Add `--assume-no` switch to complement `--assume-yes`
+  * Improve the column formatting during the install summary
+  * Use `typer` dynamic completion files. For `zsh` and `fish` users
+    this will greatly improve your experience
+  * Perf: remove `jsbeautifier` and use no whitespace `json` for history.
+    The performance improvements from this are rather large.
+  * Add `--config` switch to `autoremove` and `autopurge` which will
+    additionally `purge` any packages in the rc state. `autoremove` requires
+    the `--purge` switch for this to work
+  * Add initial translations for Bengali, Portuguese Brazil, Spanish,
+    Polish, Russian and Swedish. These are beta and could contain bugs
+    or are not yet complete
+
+  [ Bug Fixes ]
+  * Exception due to compatibility with older versions of `history.json`
+  * The number of connections to mirrors not actually being limited
+  * Sometimes not downloading a package properly. This was a rare bug
+  * Not being able to use SOCKS proxy with `dot`. This requires the
+    `python3-socksio` package, which is now a Recommends
+  * Not being able to `purge` packages that have been removed but have
+    config files that remain on the system. AKA rc state
+  * `dpkg` progress bar not always hitting 100% on completion
+  * Exception when piping input into `dot`
+
+ -- Blake Lee <blake@volian.org>  Fri, 22 Apr 2022 12:29:32 -0400
+
+dot (0.7.3) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Fix Debian files with the help of <stephanlachnit@debian.org>
+
+ -- Blake Lee <blake@volian.org>  Mon, 04 Apr 2022 12:40:02 -0400
+
+dot (0.7.2) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * CRITICAL: dot not erroring when downloading unauthenticated packages
+  * Exception when reading older history files
+
+ -- Blake Lee <blake@volian.org>  Sun, 03 Apr 2022 14:37:03 -0400
+
+dot (0.7.1) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * No error when a package can't be found during install
+  * Not following redirects when downloading
+  * Handle connection errors when updating package list similar to apt
+  * `dot Update` not showing packages that are upgradable
+
+ -- Blake Lee <blake@volian.org>  Sun, 27 Mar 2022 16:23:21 -0400
+
+dot (0.7.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Add `--sources` switch to `fetch` and don't enable them by default
+  * Improve local deb install messages
+  * Add `autoremove`/`autopurge` commands
+  * Add config file in `/etc/dot/dot.conf`. The current two configs
+    1. A toggle to disable the scrolling text
+    2. A toggle to disable dot auto-removing by default
+  * Add `upgrade --exclude` to allow a package not to be upgraded
+  * Tweak colors to better support light terminals
+  * `update` is no longer an alias for `upgrade`. It will now function
+    the same way that `apt` does. `upgrade` will continue to update
+    the package list by default.
+  * Make spinners smoother during dpkg progress
+
+  [ Bug Fixes ]
+  * Update progress bar sometimes shows a garbage msg
+  * `dpkg` not respecting window resize signals
+  * Downloader not raising status to catch 404 errors
+  * `fetch` adding amd64 mirrors for arm users
+  * `fetch` adding mirrors without the proper release
+  * Fish not showing packages on commands that accept pkgs
+  * Exception when showing a package from a non standard URL
+  * Import error in some environments like conda
+
+ -- Blake Lee <blake@volian.org>  Fri, 25 Mar 2022 15:07:51 -0400
+
+dot (0.6.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Add `--no-install-recommends` and `--install-suggests`
+  * Initial support for locales with `gettext`. Currently only
+    German is supported.
+  * Separate what packages are being removed vs auto-removed
+  * Improved the handling of virtual packages
+  * Improve error handling and other information
+  * Improve handling of local `.deb` packages
+  * Remove `/var/log/dot/dot.log` considering the history is
+    an exact replica of this.
+  * You can now specify a version of a package the same way you can
+    with `apt`. `dot install dot=0.6.0`
+  * Several performance improvements
+  * Add Reinstalling and Downgrading into the summary
+  * Use the `dpkg --status-fd` for advancing the progress bar
+  * Add fish completion
+
+  [ Bug Fixes ]
+  * CRITICAL: dot would install packages that have a bad hash sum
+  * Force `LANG=C` for parsing `dpkg` output as to not break in
+    languages that aren't English. `--raw-dpkg` will switch back
+    to your language, but dot will not format the text or show
+    a progress bar.
+  * Packages are uninstallable if it has virtual packages
+    in recommends or suggests
+  * Bash-completion incompatible with zsh
+  * Live display shows wrong title when fixing broken packages
+  * Summary shows extra packages won't be installed when they are
+  * Several bugs related to dot running through a pipe
+  * Not being able to install virtual packages like `steam` or `mate`
+
+ -- Blake Lee <blake@volian.org>  Fri, 11 Mar 2022 23:03:58 -0500
+
+dot (0.5.2) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * dot won't allow package downgrades when installing local `.deb`
+  * New and Old version numbers switched in upgrade summary
+  * Some post install notices not showing the full message
+  * dpkg progress bar sometimes going over the total
+  * dot not writing to `/var/log/dot/term.log`
+  * Many fixes related to ascii compatibility mode
+  * Not being able to install from repo with pip
+  * `history` opening cache when it doesn't need to
+  * Optimize `search` command and transaction summary
+
+ -- Blake Lee <blake@volian.org>  Wed, 23 Feb 2022 15:47:15 -0500
+
+dot (0.5.1) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Can't install packages that have virtual packages in suggests
+  * No error handling for `search` regex compilation errors
+  * Exception throw in `search` on packages without a description
+  * No argument checking for `search`
+  * Bash-completion not showing `search` switches
+
+ -- Blake Lee <blake@volian.org>  Tue, 22 Feb 2022 11:45:03 -0500
+
+dot (0.5.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Change `--noninteractive` switch to `--non-interactive`
+  * Add `search` subcommand
+  * Add `--fix-broken` and `--no-fix-broken` switches
+  * Add fish completion
+  * Add `--no-install-recommends` and `--install-suggests`
+  * dot now shows Recommended or Suggested packages when they
+    aren't due to be installed.
+  * Change bash-completion to be compatible with zsh
+
+  [ Bug Fixes ]
+  * `fetch` setting release to sid if it's unable to determine release
+  * Unable to install local `.deb` that doesn't have dependencies
+  * dot checking `priority: required` instead of essential
+  * dot not showing packages kept back during an upgrade
+  * dot sometimes not notifying that a reboot is required
+  * Install hangs when non-interactive due to `need-restart` bug
+
+ -- Blake Lee <blake@volian.org>  Mon, 21 Feb 2022 18:41:44 -0500
+
+dot (0.4.2) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * Formatting breaks with `apt-listbugs` if bugs aren't present
+
+ -- Blake Lee <blake@volian.org>  Sat, 19 Feb 2022 07:40:34 -0500
+
+dot (0.4.1) unstable; urgency=medium
+
+  [ Bug Fixes ]
+  * dot deadlocking due to `apt-listbugs`
+  * dot not formatting `apt-listdifferences` properly
+
+ -- Blake Lee <blake@volian.org>  Fri, 18 Feb 2022 23:08:15 -0500
+
+dot (0.4.0) unstable; urgency=medium
+
+  [ Changes ]
+  * Replace threaded downloader with an async one
+  * Add estimated time to download and dpkg progress bars
+  * On dpkg completion change spinner to green check mark
+  * Add `-a` `--all-versions` switch for `show` command
+  * Add `--remove-essential` switch to allow breaking your system
+  * Add initial support for installing local debs
+
+  [ Bug Fixes ]
+  * dot not showing `pacstall` `-deb` packages properly
+  * Filler sometimes inserted wrong during list update
+  * History not logging files that were auto-removed
+  * `dpkg` panel title saying updating during a history operation
+  * Progress bar showing `100%` when all operations haven't completed
+  * Scroll bar title `Updating Packages` when it is fetching archives
+  * dot throwing exception on broken packages
+  * Several bugs related to operations on packages with no candidate
+  * Fetch not working on Pop!_OS
+  * History file corrupting if dot is interrupted at just the right moment
+
+ -- Blake Lee <blake@volian.org>  Mon, 07 Feb 2022 15:39:23 -0500
+
+dot (0.3.0) unstable; urgency=medium
+
+  * Replaced aria2 with internal downloader
+  * Improved the show command's output
+  * Improved `--raw-dpkg` by forking normally instead of pty
+  * Distinguish Remove and Auto-Remove packages
+  * Add `--no-autoremove` switch
+  * Add dpkg progress bar
+  * Add support for readline environment variable
+  * Apt no longer redownloads packages with an epoch.
+
+ -- Blake Lee <blake@volian.org>  Sat, 22 Jan 2022 15:56:25 -0500
+
+dot (0.2.1) unstable; urgency=medium
+
+  * Critical bug fix. `dot clean` attempts to remove files
+    in the root directory due to the apt_pkg config not being
+    initialized.
+
+ -- Blake Lee <blake@volian.org>  Tue, 11 Jan 2022 16:10:41 -0500
+
+dot (0.2.0) unstable; urgency=medium
+
+  * dot is now distributed with a nuitka binary
+  * dot now uses rich for the update progress
+  * Improved `dot fetch` reliability and performance
+  * History file format is now pure json and more readable
+  * dot's clean command no longer subprocesses `apt clean`
+  * dot transactions with `--download-only` no longer make it
+    into the history file.
+
+ -- Blake Lee <blake@volian.org>  Mon, 10 Jan 2022 17:57:24 -0500
+
+dot (0.1.4) unstable; urgency=medium
+
+  * Fixed a bug where nothing can download
+  * Added error handling for url requests
+
+ -- Blake Lee <blake@volian.org>  Tue, 28 Dec 2021 08:32:25 -0500
+
+dot (0.1.3) unstable; urgency=medium
+
+  * Security fixes
+  * Fixed a bug where `dot --update` would throw an exception
+  * Fixed a bug where using Ubuntu mirrors.txt in sources.list
+  * A lot of code refactoring and optimizations
+  * `fetch` distro detection should be more reliable, but only
+    compatible with Debian and Ubuntu
+
+ -- Blake Lee <blake@volian.org>  Mon, 27 Dec 2021 17:39:44 -0500
+
+dot (0.1.2) unstable; urgency=medium
+
+  * Big holiday update
+  * debconf is now fully supported, along with apt-listchanges
+  * Added purge command
+  * Added --update to update the cache,
+    install no longer automatically updates the cache for you.
+  * Added a bunch of --conf options.
+  * Added --raw-dpkg in case you want regular ugly output
+  * Added wildcard* for install and remove commands
+  * Some History updates, you will likely need to remove your
+    old history file at /var/lib/dot/history
+  * While we're still in early development mandatory dpkg-debug
+    will be added to /var/log/dot
+  * Made general formatting changes
+
+ -- Blake Lee <blake@volian.org>  Sun, 19 Dec 2021 12:26:54 -0500
+
+dot (0.1.1) unstable; urgency=medium
+
+  * Big changes to output formatting
+  * Added --verbose global switch
+  * Added clean command
+  * dot now uses a debug log file for --debug mode
+  * A few bug fixes.
+
+ -- Blake Lee <blake@volian.org>  Mon, 06 Dec 2021 09:29:38 -0500
+
+dot (0.1.0) unstable; urgency=medium
+
+  * dot experimental release
+
+ -- Blake Lee <blake@volian.org>  Mon, 29 Nov 2021 15:12:55 -0500
