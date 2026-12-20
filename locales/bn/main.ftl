@@ -632,3 +632,15 @@ upgrade-reason-auto-remove = স্বয়ংক্রিয় অপসা�
 upgrade-config-missing = কনফিগারেশন ট্রি নেই!
 
 install-downloaded = ডাউনলোড করা হয়েছে: { $path }
+
+tree-analyzing = নির্ভরতা ট্রি বিশ্লেষণ করা হচ্ছে
+tree-title = নির্ভরতা ট্রি: { $package }
+tree-summary = ট্রি সারাংশ
+tree-metric-total = মোট নোড
+tree-metric-install = ইনস্টল করতে হবে
+tree-metric-installed = ইতিমধ্যে ইনস্টল করা
+tree-metric-suggested = শুধু প্রস্তাবিত
+tree-metric-depth = সর্বোচ্চ গভীরতা
+tree-tag-installed = (ইতিমধ্যে ইনস্টল করা)
+tree-tag-suggested = [প্রস্তাবিত, ইনস্টল করা হয়নি]
+tree-tag-cycle = (চক্র)

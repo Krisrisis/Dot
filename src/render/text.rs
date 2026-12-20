@@ -1,8 +1,41 @@
 //! Display-width aware text helpers shared by Plain and TUI renderers.
 
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicU8, Ordering};
 
+use serde::{Deserialize, Serialize};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+/// How Emoji clusters are measured in terminal columns.
+///
+/// `Auto` uses `unicode-width`; `Narrow` or `Wide` overrides Emoji clusters
+/// for terminals/fonts that render them one column differently.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EmojiWidth {
+	#[default]
+	Auto,
+	Narrow,
+	Wide,
+}
+
+static EMOJI_WIDTH_MODE: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_emoji_width(mode: EmojiWidth) {
+	let value = match mode {
+		EmojiWidth::Auto => 0,
+		EmojiWidth::Narrow => 1,
+		EmojiWidth::Wide => 2,
+	};
+	EMOJI_WIDTH_MODE.store(value, Ordering::Relaxed);
+}
+
+pub fn emoji_width() -> EmojiWidth {
+	match EMOJI_WIDTH_MODE.load(Ordering::Relaxed) {
+		1 => EmojiWidth::Narrow,
+		2 => EmojiWidth::Wide,
+		_ => EmojiWidth::Auto,
+	}
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Align {
@@ -76,7 +109,49 @@ pub fn strip_ansi(input: &str) -> Cow<'_, str> {
 
 /// Terminal column width of plain or ANSI-styled text. CJK and wide Emoji
 /// count as two columns, combining marks as zero, and ANSI escapes as zero.
-pub fn display_width(input: &str) -> usize { UnicodeWidthStr::width(strip_ansi(input).as_ref()) }
+/// Emoji clusters honour `set_emoji_width` when a terminal/font uses a
+/// different width.
+pub fn display_width(input: &str) -> usize {
+	let plain = strip_ansi(input);
+	let plain = plain.as_ref();
+	let mut end = 0;
+	let mut width = 0;
+	while end < plain.len() {
+		let next = next_cluster_end(plain, end);
+		width += cluster_width(&plain[end..next]);
+		end = next;
+	}
+	width
+}
+
+fn has_emoji(ch: char) -> bool {
+	matches!(ch as u32,
+		0x1F000..=0x1FAFF
+		| 0x2600..=0x27BF
+		| 0x2B00..=0x2BFF
+		| 0x231A..=0x231B
+		| 0x23E9..=0x23F3
+		| 0x23F8..=0x23FA
+		| 0x3030
+		| 0x303D
+		| 0x3297
+		| 0x3299
+	)
+}
+
+fn cluster_has_emoji(cluster: &str) -> bool {
+	cluster
+		.chars()
+		.any(|ch| has_emoji(ch) || matches!(ch, '\u{fe0f}' | '\u{200d}'))
+}
+
+fn cluster_width(cluster: &str) -> usize {
+	let mode = EMOJI_WIDTH_MODE.load(Ordering::Relaxed);
+	if mode != 0 && cluster_has_emoji(cluster) {
+		return usize::from(mode);
+	}
+	UnicodeWidthStr::width(cluster)
+}
 
 fn is_zero_width(ch: char) -> bool { UnicodeWidthChar::width(ch).unwrap_or(0) == 0 }
 
@@ -107,7 +182,7 @@ fn take_width(plain: &str, max_width: usize) -> String {
 	let mut used = 0;
 	while end < plain.len() {
 		let next = next_cluster_end(plain, end);
-		let width = UnicodeWidthStr::width(&plain[end..next]);
+		let width = cluster_width(&plain[end..next]);
 		if used + width > max_width {
 			break;
 		}
@@ -191,7 +266,7 @@ fn split_long_word(word: &str, width: usize) -> Vec<String> {
 		let mut used = 0;
 		while end < word.len() {
 			let next = next_cluster_end(word, end);
-			let cluster_width = UnicodeWidthStr::width(&word[end..next]);
+			let cluster_width = cluster_width(&word[end..next]);
 			if used + cluster_width > width && end > start {
 				break;
 			}
@@ -323,5 +398,25 @@ mod tests {
 			wrap_to_width("anything", 0),
 			["a", "n", "y", "t", "h", "i", "n", "g"]
 		);
+	}
+
+	#[test]
+	fn emoji_width_override_affects_layout_and_resets_to_auto() {
+		set_emoji_width(EmojiWidth::Auto);
+		assert_eq!(display_width("🔄"), 2);
+		assert_eq!(display_width("⬆️"), 2);
+		set_emoji_width(EmojiWidth::Narrow);
+		assert_eq!(display_width("🔄"), 1);
+		assert_eq!(display_width("⬆️"), 1);
+		assert_eq!(display_width("中文🔄"), 5);
+		assert_eq!(truncate_with_ellipsis("🔄🔄🔄", 3), "🔄🔄🔄");
+		assert_eq!(truncate_with_ellipsis("🔄🔄🔄🔄🔄", 4), "🔄...");
+		assert_eq!(wrap_to_width("🔄🔄🔄", 2), ["🔄🔄", "🔄"]);
+		assert_eq!(pad_to_width("🔄", 3, Align::Left), "🔄  ");
+		set_emoji_width(EmojiWidth::Wide);
+		assert_eq!(display_width("⬆"), 2);
+		assert_eq!(display_width("☀"), 2);
+		assert_eq!(truncate_with_ellipsis("☀☀☀", 5), "☀...");
+		set_emoji_width(EmojiWidth::Auto);
 	}
 }

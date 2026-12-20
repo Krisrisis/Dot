@@ -636,3 +636,15 @@ upgrade-reason-upgrade = yükseltme
 upgrade-reason-auto-remove = otomatik kaldırma
 
 upgrade-config-missing = Yapılandırma ağacı yok!
+
+tree-analyzing = Bağımlılık ağacı çözümleniyor
+tree-title = Bağımlılık ağacı: { $package }
+tree-summary = Ağaç özeti
+tree-metric-total = Toplam düğüm
+tree-metric-install = Kurulacak
+tree-metric-installed = Zaten kurulu
+tree-metric-suggested = Yalnızca önerilen
+tree-metric-depth = En yüksek derinlik
+tree-tag-installed = (zaten kurulu)
+tree-tag-suggested = [önerilen, kurulu değil]
+tree-tag-cycle = (döngü)

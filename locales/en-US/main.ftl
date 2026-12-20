@@ -555,3 +555,15 @@ upgrade-config-missing = No config tree!
 ## Install
 
 install-downloaded = Downloaded: { $path }
+
+tree-analyzing = Analyzing Dependency Tree
+tree-title = Dependency Tree: { $package }
+tree-summary = Tree Summary
+tree-metric-total = Total nodes
+tree-metric-install = To install
+tree-metric-installed = Already installed
+tree-metric-suggested = Suggested only
+tree-metric-depth = Max depth
+tree-tag-installed = (already installed)
+tree-tag-suggested = [suggested, not installed]
+tree-tag-cycle = (cycle)

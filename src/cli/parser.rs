@@ -25,6 +25,10 @@ pub struct DotParser {
 	#[clap(global = true, long, hide = true, value_name = "DIR")]
 	pub history_dir: Option<PathBuf>,
 
+	/// Tag history entries with an alias
+	#[clap(global = true, long, value_name = "NAME")]
+	pub alias: Option<String>,
+
 	/// Enable optional full-screen interfaces
 	#[clap(global = true, long, action, conflicts_with = "no_tui")]
 	pub tui: bool,
@@ -70,6 +74,12 @@ mod tests {
 
 			assert_eq!(target.history_id, HistorySelector::Id(7));
 		}
+	}
+
+	#[test]
+	fn alias_option_parses_as_global_flag() {
+		let parsed = DotParser::try_parse_from(["dot", "--alias", "workstation", "list"]).unwrap();
+		assert_eq!(parsed.alias.as_deref(), Some("workstation"));
 	}
 
 	#[test]

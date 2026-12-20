@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::color::ColorConfig;
 use super::{Switch, keys};
+use crate::render::text::EmojiWidth;
 use crate::t;
 use crate::util::{NumSys, UnitStr};
 
@@ -53,6 +54,9 @@ pub struct DotConfig {
 
 	#[serde(default)]
 	pub assume_yes: bool,
+
+	#[serde(default)]
+	pub alias: Option<String>,
 }
 
 impl Default for DotConfig {
@@ -64,6 +68,7 @@ impl Default for DotConfig {
 			full_upgrade: false,
 			simple: false,
 			assume_yes: false,
+			alias: None,
 		}
 	}
 }
@@ -76,6 +81,9 @@ pub struct UiConfig {
 
 	#[serde(default)]
 	pub unit: NumSys,
+
+	#[serde(default)]
+	pub emoji_width: EmojiWidth,
 }
 
 impl Default for UiConfig {
@@ -83,6 +91,7 @@ impl Default for UiConfig {
 		Self {
 			mode: UiMode::Auto,
 			unit: NumSys::Decimal,
+			emoji_width: EmojiWidth::Auto,
 		}
 	}
 }
@@ -210,6 +219,7 @@ mod tests {
 	use super::{ConfigFile, UiMode};
 	use crate::config::Switch;
 	use crate::config::color::{ColorCode, Modifiers, ThemePalette};
+	use crate::render::text::EmojiWidth;
 	use crate::util::NumSys;
 
 	#[test]
@@ -224,11 +234,22 @@ mod tests {
 		assert!(!file.dot.assume_yes);
 		assert_eq!(file.ui.mode, UiMode::Auto);
 		assert_eq!(file.ui.unit, NumSys::Decimal);
+		assert_eq!(file.ui.emoji_width, EmojiWidth::Auto);
+		assert!(file.dot.alias.is_none());
 		assert_eq!(file.color.mode, Switch::Auto);
 		assert_eq!(file.color.theme.primary.fg, ColorCode::LightGreen);
 		assert!(file.color.theme.primary.modifier.contains(Modifiers::BOLD));
 		assert_eq!(file.color.theme.error.fg, ColorCode::LightRed);
 		assert_eq!(file.color.theme, ThemePalette::default());
+	}
+
+	#[test]
+	fn parses_alias_and_emoji_width_options() {
+		let file = ConfigFile::parse("[dot]\nalias = \"laptop\"\n[Ui]\nemoji_width = \"Narrow\"\n")
+			.unwrap();
+		assert_eq!(file.dot.alias.as_deref(), Some("laptop"));
+		assert_eq!(file.ui.emoji_width, EmojiWidth::Narrow);
+		assert!(ConfigFile::parse("[Ui]\nemoji_width = \"Huge\"\n").is_err());
 	}
 
 	#[test]

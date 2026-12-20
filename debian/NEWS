@@ -1,3 +1,20 @@
+dot (0.19.1) unstable; urgency=medium
+
+  New dependency graph analysis:
+  `dot tree PACKAGE` walks Depends, PreDepends, Recommends and Suggests,
+  displays installed/suggested/cycle status and prints a Tree Summary table.
+
+  History entries now record a real alias from `dot --alias NAME ...` or the
+  `[dot] alias` setting, shown in the Alias column and detail view.
+
+  Terminals or fonts that render Emoji one column differently from
+  unicode-width can set `Ui.emoji_width = "Narrow"` or `"Wide"` (or
+  `DOT_EMOJI_WIDTH=1|2`). All width calculations follow this setting.
+
+  All 15 bundled locale catalogs are complete for the current message set.
+
+ -- Blake Lee <blake@volian.org>  Sun, 20 Dec 2026 12:00:00 +0800
+
 dot (0.19.0) unstable; urgency=medium
 
   This release renames the project, command and default paths to dot.

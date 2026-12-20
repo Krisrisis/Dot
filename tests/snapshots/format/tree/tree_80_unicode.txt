@@ -1,0 +1,29 @@
+🌳 (1 / 1) : Analyzing Dependency Tree
+
+================================================================================
+🌳 Dependency Tree: vlc
+================================================================================
+
+vlc 3.0.20-3build1
+├── libvlccore9 3.0.20-3build1
+│   ├── libc6 (already installed)
+│   └── libvlc5 (already installed)
+├── vlc-data 3.0.20-3build1
+├── vlc-plugin-base 3.0.20-3build1
+│   ├── libvlc5 (already installed)
+│   └── vlc-plugin-access-extra 3.0.20-3build1
+└── vlc-plugin-qt 3.0.20-3build1 [suggested, not installed]
+
+================================================================================
+📋 Tree Summary
+================================================================================
+
+╭───────────────────┬───────╮
+│ Metric            │ Value │
+├───────────────────┼───────┤
+│ Total nodes       │     9 │
+│ To install        │     5 │
+│ Already installed │     3 │
+│ Suggested only    │     1 │
+│ Max depth         │     4 │
+╰───────────────────┴───────╯

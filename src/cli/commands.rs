@@ -17,6 +17,7 @@ pub enum Commands {
 	Search(Search),
 	Show(Show),
 	Policy(Policy),
+	Tree(Tree),
 	Clean(Clean),
 	Download(Download),
 	History(History),
@@ -51,6 +52,7 @@ impl Commands {
 			Self::Search(_) => "search",
 			Self::Show(_) => "show",
 			Self::Policy(_) => "policy",
+			Self::Tree(_) => "tree",
 			Self::Clean(_) => "clean",
 			Self::Download(_) => "download",
 			Self::History(_) => "history",
@@ -143,6 +145,15 @@ pub struct Policy {
 	/// Print machine-readable output
 	#[clap(short = 'm', long, action)]
 	pub machine: bool,
+}
+
+/// Show the analyzed dependency tree for packages
+#[derive(Args, Debug)]
+#[clap(alias = "deps")]
+pub struct Tree {
+	/// Package names to analyze
+	#[clap(required = true, add = ArgValueCompleter::new(package_completion))]
+	pub pkg_names: Vec<String>,
 }
 
 /// Removes the local archive of downloaded package files.

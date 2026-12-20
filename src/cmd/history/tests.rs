@@ -66,6 +66,7 @@ fn history_package_set_groups_packages_by_operation() {
 		status: HistoryStatus::Applied,
 		requested_by: "user (1000)".to_string(),
 		command: "upgrade".to_string(),
+		alias: None,
 		requested_targets: vec![],
 		packages: vec![
 			PackageTransition::transition(
@@ -307,6 +308,7 @@ fn history_entry_json_roundtrip_preserves_recorded_fields() {
 		status: HistoryStatus::Applied,
 		requested_by: "user (1000)".to_string(),
 		command: "install demo".to_string(),
+		alias: Some("desktop".to_string()),
 		requested_targets: vec!["demo".to_string()],
 		packages: vec![PackageTransition::transition(
 			"demo".to_string(),
@@ -324,12 +326,28 @@ fn history_entry_json_roundtrip_preserves_recorded_fields() {
 	let json = serde_json::to_string_pretty(&entry).unwrap();
 	assert!(json.contains("\"schema_version\": 1"));
 	assert!(json.contains("\"command\": \"install demo\""));
+	assert!(json.contains("\"alias\": \"desktop\""));
 
 	let decoded: HistoryEntry = serde_json::from_str(&json).unwrap();
 	assert_eq!(decoded.id, 17);
 	assert_eq!(decoded.status, HistoryStatus::Applied);
+	assert_eq!(decoded.alias.as_deref(), Some("desktop"));
 	assert_eq!(decoded.packages.len(), 1);
 	assert_eq!(decoded.packages[0].name, "demo");
+}
+
+#[test]
+fn applied_history_entry_records_alias_from_config() {
+	let dir = temp_history_dir();
+	let conf = dir.join("dot.conf");
+	fs::write(&conf, "[dot]\nalias = \"laptop\"\n").unwrap();
+	let config = Config::new(&conf).unwrap();
+	let entry =
+		HistoryEntry::applied(&config, 3, time::OffsetDateTime::UNIX_EPOCH, vec![]).unwrap();
+	assert_eq!(entry.alias.as_deref(), Some("laptop"));
+	let json = serde_json::to_string(&entry).unwrap();
+	assert!(json.contains("\"alias\":\"laptop\""));
+	fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -354,6 +372,7 @@ fn sample_entry(id: u32, command: &str) -> HistoryEntry {
 		status: HistoryStatus::Applied,
 		requested_by: "user (1000)".to_string(),
 		command: command.to_string(),
+		alias: None,
 		requested_targets: vec![],
 		packages: vec![],
 	}
@@ -697,12 +716,14 @@ fn snapshot_summaries() -> Vec<HistorySummary> {
 			id: 1,
 			started_at: "2024-04-19T07:26:00Z".to_string(),
 			command: "install krita".to_string(),
+			alias: Some("workstation".to_string()),
 			requested_by: "test (1000)".to_string(),
 		},
 		HistorySummary {
 			id: 2,
 			started_at: "2024-04-19T18:01:00Z".to_string(),
 			command: "install ncdu".to_string(),
+			alias: None,
 			requested_by: "test (1000)".to_string(),
 		},
 	]
@@ -917,6 +938,7 @@ fn history_render_list_truncates_long_command_and_footer_at_narrow_width() {
 		id: 12,
 		started_at: "2024-04-19T07:26:00Z".to_string(),
 		command: "install a-very-long-package-name-that-does-not-fit-中文包名称很长".to_string(),
+		alias: Some("laptop".to_string()),
 		requested_by: "test (1000)".to_string(),
 	}];
 	let ctx = history_render_context(true, 40);

@@ -586,3 +586,15 @@ progress-more-mirrors = +{ $mirrors } espelhos adicionais · { $connections } co
 
 config-parse = Falha ao interpretar { $path }. O dot não ignorará um arquivo de configuração existente. Se isso ocorreu após a atualização de um pacote, compare-o com { $path }.dpkg-dist
 config-legacy-fallback = Using legacy configuration file { $path } (expected { $target }). Migrate it to the new location to silence this warning.
+
+tree-analyzing = Analisando árvore de dependências
+tree-title = Árvore de dependências: { $package }
+tree-summary = Resumo da árvore
+tree-metric-total = Total de nós
+tree-metric-install = Para instalar
+tree-metric-installed = Já instalados
+tree-metric-suggested = Apenas sugeridos
+tree-metric-depth = Profundidade máxima
+tree-tag-installed = (já instalado)
+tree-tag-suggested = [sugerido, não instalado]
+tree-tag-cycle = (ciclo)

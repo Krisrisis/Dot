@@ -31,7 +31,7 @@ use rust_apt::Cache;
 use crate::cli::{Commands, DotParser};
 use crate::cmd::{
 	clean, fetch, fix_broken, history, list, mark_cli_pkgs, moo, policy, report_upgradable,
-	run_update, show, update, upgrade,
+	run_update, show, tree, update, upgrade,
 };
 use crate::config::{Config, keys};
 use crate::download::download;
@@ -123,6 +123,7 @@ async fn main_dot(derived: DotParser, config: &mut Config) -> Result<()> {
 		Commands::List(_) | Commands::Search(_) => list(config)?,
 		Commands::Show(_) => show(config).await?,
 		Commands::Policy(_) => policy(config)?,
+		Commands::Tree(_) => tree(config)?,
 		Commands::Clean(_) => clean(config)?,
 		Commands::Download(_) => download(config).await?,
 		Commands::History(args) => history(config, args).await?,

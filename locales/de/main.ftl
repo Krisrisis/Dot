@@ -636,3 +636,15 @@ upgrade-reason-upgrade = Aktualisierung
 upgrade-reason-auto-remove = automatisches Entfernen
 
 upgrade-config-missing = Kein Konfigurationsbaum!
+
+tree-analyzing = Abhängigkeitsbaum wird analysiert
+tree-title = Abhängigkeitsbaum: { $package }
+tree-summary = Baumübersicht
+tree-metric-total = Knoten gesamt
+tree-metric-install = Zu installieren
+tree-metric-installed = Bereits installiert
+tree-metric-suggested = Nur Vorschläge
+tree-metric-depth = Maximale Tiefe
+tree-tag-installed = (bereits installiert)
+tree-tag-suggested = [vorgeschlagen, nicht installiert]
+tree-tag-cycle = (Zyklus)

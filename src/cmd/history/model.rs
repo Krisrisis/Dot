@@ -37,6 +37,8 @@ pub struct HistoryEntry {
 	pub status: HistoryStatus,
 	pub requested_by: String,
 	pub command: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub alias: Option<String>,
 	pub requested_targets: Vec<String>,
 	pub(super) packages: Vec<PackageTransition>,
 }
@@ -59,6 +61,7 @@ impl HistoryEntry {
 			status: HistoryStatus::Applied,
 			requested_by: format!("{username} ({uid})"),
 			command: std::env::args().skip(1).collect::<Vec<String>>().join(" "),
+			alias: config.history_alias().map(str::to_string),
 			requested_targets: config
 				.get_vec(crate::config::keys::PKG_NAMES)
 				.cloned()

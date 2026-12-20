@@ -15,6 +15,7 @@ struct LegacyHistoryEntry {
 	date: String,
 	#[serde(rename = "Requested-By")]
 	requested_by: String,
+	alias: Option<String>,
 	command: Vec<String>,
 	purged: bool,
 	explicit: Vec<String>,
@@ -103,6 +104,7 @@ impl LegacyHistoryEntry {
 				self.requested_by
 			},
 			command: self.command.join(" "),
+			alias: self.alias.filter(|alias| !alias.trim().is_empty()),
 			requested_targets: self.explicit,
 			packages,
 		})

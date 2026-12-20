@@ -638,3 +638,15 @@ upgrade-reason-upgrade = обновление
 upgrade-reason-auto-remove = автоматическое удаление
 
 upgrade-config-missing = Нет дерева конфигурации!
+
+tree-analyzing = Анализ дерева зависимостей
+tree-title = Дерево зависимостей: { $package }
+tree-summary = Сводка дерева
+tree-metric-total = Всего узлов
+tree-metric-install = К установке
+tree-metric-installed = Уже установлено
+tree-metric-suggested = Только предложенные
+tree-metric-depth = Макс. глубина
+tree-tag-installed = (уже установлен)
+tree-tag-suggested = [предложен, не установлен]
+tree-tag-cycle = (цикл)

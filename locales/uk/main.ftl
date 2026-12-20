@@ -559,3 +559,15 @@ summary-held-assume-yes = З параметром --assume-yes утримува�
 autoremove-assume-yes = Автоматичне видалення з параметром --assume-yes пропущено. Щоб увімкнути його, використайте --autoremove.
 
 download-no-space = Недостатньо вільного місця в { $path }: потрібно { $required }, доступно { $available }.
+
+tree-analyzing = Аналіз дерева залежностей
+tree-title = Дерево залежностей: { $package }
+tree-summary = Підсумок дерева
+tree-metric-total = Усього вузлів
+tree-metric-install = До встановлення
+tree-metric-installed = Уже встановлено
+tree-metric-suggested = Лише запропоновані
+tree-metric-depth = Макс. глибина
+tree-tag-installed = (уже встановлено)
+tree-tag-suggested = [запропоновано, не встановлено]
+tree-tag-cycle = (цикл)

@@ -11,6 +11,7 @@ dot 源自 Nala 的 Rust 实现，活跃的应用代码位于 `src/`。原始 Py
 ## 特性
 
 - 包发现命令：`list`、`search`、`show`、`policy`
+- 依赖图分析：`dot tree <pkg>` 递归分析依赖图，展示安装状态、建议项、循环依赖与树统计
 - 事务命令：`install`、`remove`、`purge`、`autoremove`、`autopurge`、`update`、`upgrade`
 - 普通、安全与完整升级模式（`upgrade`、`safe-upgrade`、`full-upgrade`）
 - 支持使用 glob 包名模式排除升级项
@@ -20,9 +21,11 @@ dot 源自 Nala 的 Rust 实现，活跃的应用代码位于 `src/`。原始 Py
 - 通过 APT acquire 配置支持代理
 - 事务摘要支持 full、simple、plain 与 TUI 视图
 - 历史记录按条目保存为 JSON，支持查看、`undo`、`redo` 以及按条或全部清理
+- 历史别名：`--alias <NAME>` 或 `[dot] alias` 可为事务记录真实别名并在历史表 `Alias` 列显示
 - 通过 `dot fetch` 选择镜像，支持自动与交互式 TUI 模式
 - 面向包信息、策略等视图的机器可读输出（`--machine` / JSON）
-- TOML 配置：dot 行为、UI 模式、单位、颜色模式与主题
+- TOML 配置：dot 行为、UI 模式、单位、Emoji 显示宽度、颜色模式与主题
+- 15 种语言完整翻译，所有内置消息均有对应本地化条目
 - 通过 `clap_complete` 提供包名与本地 `.deb` 路径的 Shell 补全
 - 由 Rust CLI 自动生成 manpage
 - 统一的终端输出格式：分步骤流程、圆角框、对齐表格与 emoji 视觉锚点，终端能力不足时自动降级为 ASCII
@@ -51,11 +54,12 @@ dot search --names apt
 dot show dot
 dot show ./package.deb
 dot policy dot
+dot tree dot
 ```
 
 `show`（别名 `info`）读取指定归档的版本与元数据，并以键值框和依赖树呈现。文本大小遵循配置的单位（`Ui.unit = "Decimal"` 默认使用 `kB/MB/GB`；`"Binary"` 使用 `KiB/MiB/GiB`）。`list` 与 `search` 使用统一的包表格，`policy` 使用键值框、版本表与来源树。`--machine` 保留原始 Debian 控制字段与 JSON：`Installed-Size` 以 KiB 计、`Size` 以字节计，不含框线、颜色、emoji 或表头。
 
-历史：
+历史与别名：
 
 ```sh
 dot history
@@ -64,6 +68,7 @@ dot history undo last
 dot history redo 12
 dot history clear 12
 dot history clear --all
+dot --alias workstation install ripgrep
 ```
 
 镜像选择：
@@ -90,8 +95,8 @@ dot 读取 TOML 配置文件，当前结构见 [`dot.conf`](dot.conf)。当默�
 
 顶层配置区域：
 
-- `dot`：事务行为，例如自动移除、自动更新、完整升级、显示可升级包、simple 摘要与 assume-yes 默认值
-- `Ui`：输出模式以及十进制或二进制单位格式
+- `dot`：事务行为，例如自动移除、自动更新、完整升级、显示可升级包、simple 摘要、assume-yes 默认值与历史别名 `alias`
+- `Ui`：输出模式、十进制或二进制单位格式以及 Emoji 显示宽度 `emoji_width`（`Auto` / `Narrow` / `Wide`）
 - `Color`：颜色模式与包摘要、进度条、警告的主题配色
 
 命令行标志会覆盖当前调用中的配置值。APT 选项可通过 `-o KEY=VALUE` 透传。dot 继承 APT 的 `APT::Install-Recommends` 与 `APT::Install-Suggests` 设置；显式的 recommends/suggests 选项优先于 APT 配置与 `-o` 覆盖。
@@ -173,6 +178,7 @@ Rust 构建脚本通过 `clap_mangen` 从 clap 解析器生成 manpage，使命�
 - TTY + UTF-8：完整 Unicode 圆角框、emoji、表格与 `====` 标题
 - 非 TTY（管道/重定向）、`TERM=dumb`、非 UTF-8 locale：自动降级为 ASCII 安全字符，不输出光标控制或动态帧
 - `NO_COLOR`（非空环境变量）、`--no-color`、`--color never`、`Color.mode = "Never"`：关闭颜色，保留布局
+- `Ui.emoji_width = "Narrow"`（或 `DOT_EMOJI_WIDTH=1`）适配 Emoji 显示为 1 列的终端/字体；`"Wide"`（或 `DOT_EMOJI_WIDTH=2`）按 2 列计算
 - `--machine` / JSON / `--print-uris`：不经过排版层，无 ANSI、emoji 或表头污染，适合脚本调用
 
 ## 许可证

@@ -1,4 +1,5 @@
 pub const ALL_ARCHES: &str = "all_arches";
+pub const ALIAS: &str = "alias";
 pub const ALLOW_UNAUTHENTICATED: &str = "allow_unauthenticated";
 pub const ASSUME_NO: &str = "assume_no";
 pub const ASSUME_YES: &str = "assume_yes";

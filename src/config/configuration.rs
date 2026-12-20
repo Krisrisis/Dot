@@ -18,6 +18,7 @@ use crate::cli::flags::{
 	AutoRemoveFlags, FixBrokenFlags, InfoFlags, InstallFlags, TransactionFlags,
 };
 use crate::config::color::{Style, Theme};
+use crate::render::text::EmojiWidth;
 use crate::util::UnitStr;
 use crate::{t, warn};
 
@@ -114,6 +115,7 @@ impl Config {
 		self.set_cli_bool(keys::TUI, cli.tui);
 		self.set_cli_bool(keys::NO_TUI, cli.no_tui);
 		self.set_cli_bool(keys::NO_COLOR, cli.no_color);
+		self.set_cli_string(keys::ALIAS, &cli.alias);
 		self.set_cli_vec(keys::OPTION, &cli.option);
 	}
 
@@ -178,6 +180,9 @@ impl Config {
 			Commands::Policy(args) => {
 				self.set_cli_vec(keys::PKG_NAMES, &args.pkg_names);
 				self.set_cli_bool(keys::MACHINE, args.machine);
+			},
+			Commands::Tree(args) => {
+				self.set_cli_vec(keys::PKG_NAMES, &args.pkg_names);
 			},
 			Commands::Clean(args) => {
 				self.set_cli_bool("lists", args.lists);
@@ -321,6 +326,7 @@ impl Config {
 
 	fn apply_overrides(&mut self) -> Result<()> {
 		setup_color(self.file.color.with_mode(self.color_mode()));
+		crate::render::text::set_emoji_width(self.emoji_width());
 
 		if let Some(options) = self.get_vec(keys::OPTION) {
 			for raw_opt in options {
@@ -384,6 +390,13 @@ impl Config {
 			.insert(keys::HISTORY_DIR.to_string(), OptType::String(dir.into()));
 	}
 
+	pub fn history_alias(&self) -> Option<&str> {
+		self.get_str(keys::ALIAS)
+			.or(self.file.dot.alias.as_deref())
+			.map(str::trim)
+			.filter(|alias| !alias.is_empty())
+	}
+
 	pub fn get_str(&self, key: &str) -> Option<&str> {
 		self.overrides.get(key).and_then(|opt| {
 			opt.as_vec_string()
@@ -445,6 +458,17 @@ impl Config {
 	}
 
 	pub fn unit_format(&self) -> UnitStr { self.file.unit_format() }
+
+	pub fn emoji_width(&self) -> EmojiWidth {
+		if let Ok(value) = std::env::var("DOT_EMOJI_WIDTH") {
+			match value.trim().to_ascii_lowercase().as_str() {
+				"1" | "narrow" | "single" => return EmojiWidth::Narrow,
+				"2" | "wide" | "double" => return EmojiWidth::Wide,
+				_ => {},
+			}
+		}
+		self.file.ui.emoji_width
+	}
 
 	pub fn unit_str(&self, unit: u64) -> String { self.unit_format().str(unit) }
 

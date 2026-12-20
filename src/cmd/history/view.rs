@@ -17,8 +17,6 @@ use crate::render::text::{Align, display_width, pad_to_width, truncate_with_elli
 use crate::tui::summary::SummaryRow;
 use crate::{t, table};
 
-const HISTORY_ALIAS_PLACEHOLDER: &str = "-";
-
 fn history_locale() -> Option<String> {
 	["LC_ALL", "LC_CTYPE", "LANG"]
 		.iter()
@@ -47,6 +45,14 @@ pub(super) fn plain_render_context(config: &Config) -> RenderContext {
 fn format_user(requested_by: &str) -> String {
 	let value = requested_by.trim();
 	if value.is_empty() { t!("unknown") } else { value.to_string() }
+}
+
+fn format_alias(alias: Option<&str>) -> String {
+	alias
+		.map(str::trim)
+		.filter(|value| !value.is_empty())
+		.unwrap_or("-")
+		.to_string()
 }
 
 impl HistoryEntry {
@@ -112,7 +118,7 @@ impl HistoryEntry {
 				entry.id.to_string(),
 				entry.command.clone(),
 				date,
-				HISTORY_ALIAS_PLACEHOLDER.to_string(),
+				format_alias(entry.alias.as_deref()),
 				format_user(&entry.requested_by),
 			]);
 		}
@@ -123,7 +129,7 @@ impl HistoryEntry {
 	}
 
 	/// Renders the plain history list with a title, fixed five-column table and
-	/// footer hint. The Alias column stays `-` until real alias data exists.
+	/// footer hint. Entries without a recorded alias display `-`.
 	pub(super) fn render_list(entries: &[HistorySummary], ctx: &RenderContext) -> Vec<String> {
 		Self::render_list_with_offset(entries, ctx, None)
 	}
@@ -165,6 +171,7 @@ impl HistoryEntry {
 			(t!("history-id"), self.id.to_string()),
 			(t!("history-status"), self.status.label()),
 			(t!("history-command"), self.command.clone()),
+			(t!("history-alias"), format_alias(self.alias.as_deref())),
 			(t!("history-user"), format_user(&self.requested_by)),
 			(t!("history-started"), format_time(&self.started_at)),
 			(t!("history-finished"), format_time(&self.finished_at)),

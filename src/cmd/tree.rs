@@ -1,0 +1,306 @@
+use std::collections::BTreeSet;
+
+use anyhow::Result;
+use rust_apt::{DepType, Package, Version};
+
+use crate::config::Config;
+use crate::render::capability::{RenderContext, plain_stdout_context};
+use crate::render::steps::{StepIcon, big_heading, step_header};
+use crate::render::text::{Align, truncate_with_ellipsis};
+use crate::render::tree::{TreeNode, render_tree_width};
+use crate::{glob, t, table};
+
+const TREE_DEP_TYPES: &[DepType] = &[
+	DepType::Depends,
+	DepType::PreDepends,
+	DepType::Recommends,
+	DepType::Suggests,
+];
+const MAX_DEPTH: usize = 12;
+const MAX_NODES: usize = 400;
+
+/// One analyzed package node in the dependency tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DependencyNode {
+	pub label: String,
+	pub tag: Option<String>,
+	pub children: Vec<DependencyNode>,
+}
+
+impl DependencyNode {
+	pub(crate) fn new(label: impl Into<String>) -> Self {
+		Self {
+			label: label.into(),
+			tag: None,
+			children: Vec::new(),
+		}
+	}
+
+	pub(crate) fn with_tag(mut self, tag: impl Into<String>) -> Self {
+		self.tag = Some(tag.into());
+		self
+	}
+
+	pub(crate) fn with_children(mut self, children: Vec<Self>) -> Self {
+		self.children = children;
+		self
+	}
+}
+
+/// Aggregate metrics shown below the dependency tree.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct TreeStats {
+	pub total: usize,
+	pub to_install: usize,
+	pub installed: usize,
+	pub suggested: usize,
+	pub max_depth: usize,
+}
+
+fn analyze_package<'a>(
+	pkg: &Package<'a>,
+	version: Option<Version<'a>>,
+	depth: usize,
+	suggested: bool,
+	path: &mut Vec<String>,
+	stats: &mut TreeStats,
+	budget: &mut usize,
+) -> DependencyNode {
+	let key = format!("{}:{}", pkg.name(), pkg.arch());
+	let installed = pkg.is_installed();
+	let cycle = path.contains(&key);
+	let label = match &version {
+		Some(ver) => format!("{} {}", pkg.name(), ver.version()),
+		None => pkg.name().to_string(),
+	};
+
+	*budget = budget.saturating_sub(1);
+	stats.total += 1;
+	stats.max_depth = stats.max_depth.max(depth + 1);
+	if installed {
+		stats.installed += 1;
+	} else if suggested {
+		stats.suggested += 1;
+	} else {
+		stats.to_install += 1;
+	}
+
+	let mut node = if cycle {
+		DependencyNode::new(label).with_tag(t!("tree-tag-cycle"))
+	} else if installed {
+		DependencyNode::new(label).with_tag(t!("tree-tag-installed"))
+	} else if suggested {
+		DependencyNode::new(label).with_tag(t!("tree-tag-suggested"))
+	} else {
+		DependencyNode::new(label)
+	};
+
+	if cycle || suggested || depth >= MAX_DEPTH || *budget == 0 {
+		return node;
+	}
+
+	let Some(ver) = &version else {
+		return node;
+	};
+
+	path.push(key);
+	let mut seen = BTreeSet::new();
+	for kind in TREE_DEP_TYPES {
+		let Some(deps) = ver.get_depends(kind) else {
+			continue;
+		};
+		let is_suggested = matches!(kind, DepType::Suggests);
+		for dep in deps {
+			if *budget == 0 {
+				break;
+			}
+
+			let Some(target) = dep.iter().map(|base| base.target_package()).find(|target| {
+				target.is_installed() || target.candidate().is_some() || target.has_versions()
+			}) else {
+				continue;
+			};
+
+			let target_key = format!("{}:{}", target.name(), target.arch());
+			if !seen.insert(target_key) {
+				continue;
+			}
+
+			if is_suggested {
+				// Suggested packages are informational leaves rather than a
+				// recursive installation requirement.
+				let child_ver = target.candidate().or_else(|| target.installed());
+				let child =
+					analyze_package(target, child_ver, depth + 1, true, path, stats, budget);
+				node.children.push(child);
+				continue;
+			}
+
+			let child_ver = target.candidate().or_else(|| target.installed());
+			let child = analyze_package(target, child_ver, depth + 1, false, path, stats, budget);
+			node.children.push(child);
+		}
+	}
+	path.pop();
+	node
+}
+
+fn to_render_node(node: &DependencyNode) -> TreeNode {
+	let mut rendered = TreeNode::new(node.label.clone());
+	if let Some(tag) = &node.tag {
+		rendered = rendered.with_tag(tag.clone());
+	}
+	rendered.with_children(node.children.iter().map(to_render_node).collect())
+}
+
+pub(crate) fn render_tree_document(
+	package: &str,
+	root: &DependencyNode,
+	stats: &TreeStats,
+	ctx: &RenderContext,
+) -> Vec<String> {
+	let step = step_header(StepIcon::Tree, 1, 1, &t!("tree-analyzing"), ctx.glyphs);
+	let mut lines = vec![truncate_with_ellipsis(&step, ctx.width), String::new()];
+	lines.extend(big_heading(
+		Some(StepIcon::Tree),
+		&t!("tree-title", "package" => package),
+		ctx.width,
+		ctx.glyphs,
+	));
+	lines.push(String::new());
+	lines.extend(render_tree_width(
+		&[to_render_node(root)],
+		ctx.width,
+		ctx.glyphs,
+	));
+	lines.push(String::new());
+	lines.extend(big_heading(
+		Some(StepIcon::Summary),
+		&t!("tree-summary"),
+		ctx.width,
+		ctx.glyphs,
+	));
+	lines.push(String::new());
+
+	let headers = [t!("summary-metric"), t!("summary-value")];
+	let mut table = table::get_table_with(
+		&headers,
+		&[Align::Left, Align::Right],
+		ctx.glyphs,
+		ctx.width,
+	);
+	for (label, value) in [
+		(t!("tree-metric-total"), stats.total),
+		(t!("tree-metric-install"), stats.to_install),
+		(t!("tree-metric-installed"), stats.installed),
+		(t!("tree-metric-suggested"), stats.suggested),
+		(t!("tree-metric-depth"), stats.max_depth),
+	] {
+		table.add_row([label, value.to_string()]);
+	}
+	lines.extend(table.render());
+	lines
+}
+
+/// Analyze and render the dependency graph for the requested packages.
+pub fn tree(config: &Config) -> Result<()> {
+	let cache = crate::libdot::cache_with_policy(&[])?;
+	let selection = glob::pkgs_with_modifiers(config.pkg_names()?, config, &cache)?;
+	let (packages, missing) = selection.into_packages_and_missing();
+	let ctx = plain_stdout_context(config.color_mode(), false);
+
+	for (index, pkg) in packages.iter().enumerate() {
+		if index > 0 {
+			println!();
+		}
+		let version = pkg.candidate().or_else(|| pkg.installed());
+		let mut stats = TreeStats::default();
+		let mut budget = MAX_NODES;
+		let mut path = Vec::new();
+		let root = analyze_package(pkg, version, 0, false, &mut path, &mut stats, &mut budget);
+		for line in render_tree_document(pkg.name(), &root, &stats, &ctx) {
+			println!("{line}");
+		}
+	}
+
+	glob::log_missing_notices(&missing);
+	Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::config::Switch;
+	use crate::render::capability::CapabilityInput;
+	use crate::render::test_support::assert_snapshot;
+
+	fn sample_node() -> DependencyNode {
+		DependencyNode::new("vlc 3.0.20-3build1").with_children(vec![
+			DependencyNode::new("libvlccore9 3.0.20-3build1").with_children(vec![
+				DependencyNode::new("libc6").with_tag("(already installed)"),
+				DependencyNode::new("libvlc5").with_tag("(already installed)"),
+			]),
+			DependencyNode::new("vlc-data 3.0.20-3build1"),
+			DependencyNode::new("vlc-plugin-base 3.0.20-3build1").with_children(vec![
+				DependencyNode::new("libvlc5").with_tag("(already installed)"),
+				DependencyNode::new("vlc-plugin-access-extra 3.0.20-3build1"),
+			]),
+			DependencyNode::new("vlc-plugin-qt 3.0.20-3build1")
+				.with_tag("[suggested, not installed]"),
+		])
+	}
+
+	fn sample_stats() -> TreeStats {
+		TreeStats {
+			total: 9,
+			to_install: 5,
+			installed: 3,
+			suggested: 1,
+			max_depth: 4,
+		}
+	}
+
+	fn context(unicode: bool, width: usize) -> RenderContext {
+		CapabilityInput {
+			stdout_is_tty: unicode,
+			stderr_is_tty: unicode,
+			term: Some(if unicode { "xterm-256color" } else { "dumb" }.to_string()),
+			locale: Some("en_US.UTF-8".to_string()),
+			enhanced_ui: false,
+			color: Switch::Never,
+			no_color: true,
+			width: Some(width),
+		}
+		.resolve()
+	}
+
+	#[test]
+	fn tree_document_snapshots_unicode_and_ascii() {
+		let ctx = context(true, 80);
+		let lines = render_tree_document("vlc", &sample_node(), &sample_stats(), &ctx);
+		assert_snapshot(
+			"tree/tree_80_unicode.txt",
+			&format!("{}\n", lines.join("\n")),
+		);
+
+		let ctx = context(false, 40);
+		let lines = render_tree_document("vlc", &sample_node(), &sample_stats(), &ctx);
+		assert_snapshot("tree/tree_ascii_40.txt", &format!("{}\n", lines.join("\n")));
+	}
+
+	#[test]
+	fn tree_document_respects_narrow_and_wide_widths() {
+		use crate::render::text::display_width;
+		for width in [1, 2, 5, 10, 20, 39, 40, 80, 120] {
+			let ctx = context(true, width);
+			let lines = render_tree_document("vlc", &sample_node(), &sample_stats(), &ctx);
+			assert!(!lines.is_empty());
+			if width >= 20 {
+				assert!(lines.iter().all(|line| display_width(line) <= width));
+			}
+		}
+		let ctx = context(true, 120);
+		let lines = render_tree_document("vlc", &sample_node(), &sample_stats(), &ctx);
+		assert!(lines.iter().all(|line| display_width(line) <= 120));
+	}
+}

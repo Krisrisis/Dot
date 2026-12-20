@@ -79,6 +79,7 @@ pub(super) struct HistorySummary {
 	pub(super) id: u32,
 	pub(super) started_at: String,
 	pub(super) command: String,
+	pub(super) alias: Option<String>,
 	pub(super) requested_by: String,
 }
 
@@ -89,6 +90,8 @@ struct HistorySummaryFile {
 	id: u32,
 	started_at: String,
 	command: String,
+	#[serde(default)]
+	alias: Option<String>,
 	requested_by: String,
 }
 
@@ -98,6 +101,7 @@ impl From<&HistoryEntry> for HistorySummary {
 			id: entry.id,
 			started_at: entry.started_at.clone(),
 			command: entry.command.clone(),
+			alias: entry.alias.clone(),
 			requested_by: entry.requested_by.clone(),
 		}
 	}
@@ -160,6 +164,7 @@ fn read_history_summary(path: &Path, filename_id: u32) -> Result<HistorySummary>
 		id: summary.id,
 		started_at: summary.started_at,
 		command: summary.command,
+		alias: summary.alias,
 		requested_by: summary.requested_by,
 	})
 }

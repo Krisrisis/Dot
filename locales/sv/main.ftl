@@ -636,3 +636,15 @@ upgrade-reason-upgrade = uppgradering
 upgrade-reason-auto-remove = automatisk borttagning
 
 upgrade-config-missing = Inget konfigurationsträd!
+
+tree-analyzing = Analyserar beroendeträd
+tree-title = Beroendeträd: { $package }
+tree-summary = Trädsammanfattning
+tree-metric-total = Totala noder
+tree-metric-install = Att installera
+tree-metric-installed = Redan installerade
+tree-metric-suggested = Endast föreslagna
+tree-metric-depth = Maxdjup
+tree-tag-installed = (redan installerad)
+tree-tag-suggested = [föreslagen, inte installerad]
+tree-tag-cycle = (cykel)

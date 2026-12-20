@@ -583,3 +583,15 @@ progress-more-mirrors = +{ $mirrors } scáthán eile · { $connections } nasc gn
 
 config-parse = Theip ar pharsáil { $path }. Ní dhéanfaidh dot neamhaird de chomhad cumraíochta atá ann cheana. Má tharla sé seo tar éis nuashonrú pacáiste, cuir é i gcomparáid le { $path }.dpkg-dist
 config-legacy-fallback = Using legacy configuration file { $path } (expected { $target }). Migrate it to the new location to silence this warning.
+
+tree-analyzing = Ag anailísiú crann spleáchais
+tree-title = Crann spleáchais: { $package }
+tree-summary = Achoimre an chrainn
+tree-metric-total = Nóid iomlána
+tree-metric-install = Le suiteáil
+tree-metric-installed = Suiteáilte cheana
+tree-metric-suggested = Moltaí amháin
+tree-metric-depth = Uasmhéid doimhneachta
+tree-tag-installed = (suiteáilte cheana)
+tree-tag-suggested = [molta, gan suiteáil]
+tree-tag-cycle = (timthriall)

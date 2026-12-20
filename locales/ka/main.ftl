@@ -583,3 +583,15 @@ progress-more-mirrors = კიდევ +{ $mirrors } სარკე · { $conn
 
 config-parse = { $path }-ის დამუშავება ვერ მოხერხდა. dot არსებული კონფიგურაციის ფაილს არ უგულებელყოფს. თუ ეს პაკეტის განახლების შემდეგ მოხდა, შეადარეთ ის { $path }.dpkg-dist ფაილს
 config-legacy-fallback = Using legacy configuration file { $path } (expected { $target }). Migrate it to the new location to silence this warning.
+
+tree-analyzing = დამოკიდებულების ხის ანალიზი
+tree-title = დამოკიდებულების ხე: { $package }
+tree-summary = ხის შეჯამება
+tree-metric-total = სულ კვანძები
+tree-metric-install = დასაყენებელი
+tree-metric-installed = უკვე დაყენებული
+tree-metric-suggested = მხოლოდ შემოთავაზებული
+tree-metric-depth = მაქს. სიღრმე
+tree-tag-installed = (უკვე დაყენებულია)
+tree-tag-suggested = [შემოთავაზებული, არ არის დაყენებული]
+tree-tag-cycle = (ციკლი)

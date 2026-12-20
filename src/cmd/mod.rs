@@ -7,7 +7,9 @@ macro_rules! define_modules {
 	};
 }
 
-define_modules!(show, policy, update, upgrade, history, fetch, clean, list);
+define_modules!(
+	show, policy, update, upgrade, history, fetch, clean, list, tree
+);
 
 pub(crate) use update::{report_upgradable, run_update};
 

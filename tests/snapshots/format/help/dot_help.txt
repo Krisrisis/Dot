@@ -7,6 +7,7 @@ Commands:
   search        Like `List`, but uses regex and searches package descriptions
   show          Show information about one or more packages
   policy        Show pin/priority information about one or more packages
+  tree          Show the analyzed dependency tree for packages
   clean         Removes the local archive of downloaded package files
   download      Downloads a package to the current directory
   history       View or replay stored package transaction history
@@ -26,6 +27,7 @@ Options:
   -v, --verbose          Disable scrolling text and print extra information
       --debug            Print debug statements for solving issues
   -c, --config <FILE>    Specify a different configuration file
+      --alias <NAME>     Tag history entries with an alias
       --tui              Enable optional full-screen interfaces
       --no-tui           Disable optional full-screen interfaces
   -o, --option <OPTION>  Passthrough Apt configurations

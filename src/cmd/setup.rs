@@ -52,6 +52,7 @@ impl CommandSetup {
 			| Commands::Search(_)
 			| Commands::Show(_)
 			| Commands::Policy(_)
+			| Commands::Tree(_)
 			| Commands::Download(_)
 			| Commands::Moo(_) => (ReadOnly, false),
 		};
@@ -136,6 +137,7 @@ mod tests {
 			&["dot", "search"][..],
 			&["dot", "show"][..],
 			&["dot", "policy"][..],
+			&["dot", "tree", "demo"][..],
 			&["dot", "download", "demo"][..],
 			&["dot", "history"][..],
 			&["dot", "history", "info", "last"][..],

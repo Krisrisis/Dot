@@ -632,3 +632,15 @@ upgrade-reason-upgrade = 升级
 upgrade-reason-auto-remove = 自动移除
 
 upgrade-config-missing = 没有配置树！
+
+tree-analyzing = 正在分析依赖树
+tree-title = 依赖树：{ $package }
+tree-summary = 依赖树摘要
+tree-metric-total = 节点总数
+tree-metric-install = 待安装
+tree-metric-installed = 已安装
+tree-metric-suggested = 仅建议
+tree-metric-depth = 最大深度
+tree-tag-installed = （已安装）
+tree-tag-suggested = [建议安装，未安装]
+tree-tag-cycle = （循环依赖）
