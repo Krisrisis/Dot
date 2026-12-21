@@ -26,6 +26,52 @@ impl InstalledPackage {
 	pub fn is_installed(&self) -> bool { self.status == "install ok installed" }
 }
 
+/// One record from `/var/lib/dpkg/extended_states` (auto-install markers).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtendedState {
+	pub package: String,
+	pub architecture: String,
+	pub auto_installed: bool,
+	pub fields: IndexMap<String, String>,
+}
+
+fn truthy(value: &str) -> bool {
+	matches!(
+		value.trim().to_ascii_lowercase().as_str(),
+		"1" | "yes" | "true"
+	)
+}
+
+/// Parses `extended_states` content, ignoring malformed stanzas. A missing
+/// `Auto-Installed` field (or a false value) means the package was explicitly
+/// installed.
+pub fn parse_extended_states(text: &str) -> Vec<ExtendedState> {
+	let mut states = Vec::new();
+	for stanza in stanzas_lenient(text) {
+		let Some(package) = stanza.get("Package").cloned() else {
+			continue;
+		};
+		let architecture = stanza.get("Architecture").cloned().unwrap_or_default();
+		let auto_installed = stanza
+			.get("Auto-Installed")
+			.is_some_and(|value| truthy(value));
+		states.push(ExtendedState {
+			package,
+			architecture,
+			auto_installed,
+			fields: stanza,
+		});
+	}
+	states
+}
+
+/// Reads and parses an `extended_states` file.
+pub fn read_extended_states(path: &Path) -> Result<Vec<ExtendedState>> {
+	let text = std::fs::read_to_string(path)
+		.with_context(|| format!("failed to read extended states {}", path.display()))?;
+	Ok(parse_extended_states(&text))
+}
+
 /// Parses dpkg status file content, skipping incomplete or malformed stanzas.
 pub fn parse_status(text: &str) -> Vec<InstalledPackage> {
 	let mut packages = Vec::new();
@@ -80,5 +126,20 @@ mod tests {
 
 		assert_eq!(packages[1].package, "old-pkg");
 		assert!(!packages[1].is_installed());
+	}
+
+	#[test]
+	fn parses_extended_states_auto_installed_markers() {
+		let text = "Package: libfoo\nArchitecture: amd64\nAuto-Installed: 1\n\nPackage: manual\nArchitecture: \
+		            amd64\n\nPackage: false-flag\nArchitecture: all\nAuto-Installed: 0\n\nArchitecture: \
+		            amd64\nAuto-Installed: 1\n";
+		let states = parse_extended_states(text);
+		assert_eq!(states.len(), 3);
+		assert_eq!(states[0].package, "libfoo");
+		assert!(states[0].auto_installed);
+		assert_eq!(states[1].package, "manual");
+		assert!(!states[1].auto_installed);
+		assert_eq!(states[2].package, "false-flag");
+		assert!(!states[2].auto_installed);
 	}
 }

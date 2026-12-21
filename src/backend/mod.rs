@@ -25,6 +25,7 @@
 // fetching, signature verification).
 #![allow(dead_code)]
 
+pub mod cache;
 pub mod deb822;
 pub mod installer;
 pub mod packages;

@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use crate::backend::installer::{DpkgInstaller, PackageInstaller};
 use crate::backend::resolver::{DependencyResolver, LegacyLibaptResolver};
-use crate::backend::{self, packages, sources, state, version::DebianVersion};
+use crate::backend::{self, cache, packages, sources, state, version::DebianVersion};
 use crate::config::{Config, Paths};
 use crate::libdot::cache_with_policy;
 use crate::render::capability::{RenderContext, plain_stdout_context};
@@ -38,6 +38,14 @@ pub struct BackendReport {
 	pub status_file: String,
 	pub status_packages: usize,
 	pub status_installed: usize,
+	pub cache_entries: usize,
+	pub cache_packages: usize,
+	pub cache_installed: usize,
+	pub cache_auto_installed: usize,
+	pub cache_candidates: usize,
+	pub cache_versions: usize,
+	pub cache_candidate_checks: usize,
+	pub cache_candidate_agree: usize,
 	pub version_checks: usize,
 	pub version_agree: usize,
 	pub errors: Vec<String>,
@@ -162,6 +170,31 @@ pub async fn collect_report(config: &Config) -> Result<BackendReport> {
 		}
 	}
 
+	// 3b. Merged state/extended_states/Packages cache view.
+	let mut merged_cache = None;
+	if status_path.is_file() {
+		let extended_path = PathBuf::from(
+			config
+				.apt
+				.file("Dir::State::extended_states", "/var/lib/dpkg/extended_states"),
+		);
+		match cache::load_cache(&lists_dir, &status_path, Some(&extended_path)).await {
+			Ok(loaded) => {
+				report.cache_entries = loaded.cache.len();
+				report.cache_packages = loaded.cache.unique_packages();
+				report.cache_installed = loaded.cache.installed_count();
+				report.cache_auto_installed = loaded.cache.auto_installed_count();
+				report.cache_candidates = loaded.cache.candidate_count();
+				report.cache_versions = loaded.cache.version_count();
+				report.errors.extend(loaded.errors);
+				merged_cache = Some(loaded.cache);
+			},
+			Err(error) => report
+				.errors
+				.push(format!("state cache unavailable: {error:#}")),
+		}
+	}
+
 	// 4. Native version comparison cross-check against libapt for every
 	// installed package that has a candidate version.
 	match cache_with_policy(&[]) {
@@ -185,6 +218,15 @@ pub async fn collect_report(config: &Config) -> Result<BackendReport> {
 						"version mismatch for {}: native {installed_ver} vs {candidate_ver}, libapt differs",
 						pkg.name()
 					));
+				}
+				if let Some(merged) = &merged_cache
+					&& let Some(entry) = merged.get(pkg.name())
+					&& let Some(entry_candidate) = &entry.candidate
+				{
+					report.cache_candidate_checks += 1;
+					if entry_candidate == &candidate_ver {
+						report.cache_candidate_agree += 1;
+					}
 				}
 			}
 		},
@@ -314,6 +356,14 @@ mod tests {
 			status_file: "/var/lib/dpkg/status".to_string(),
 			status_packages: 42,
 			status_installed: 40,
+			cache_entries: 41,
+			cache_packages: 41,
+			cache_installed: 40,
+			cache_auto_installed: 12,
+			cache_candidates: 39,
+			cache_versions: 70,
+			cache_candidate_checks: 38,
+			cache_candidate_agree: 38,
 			version_checks: 38,
 			version_agree: 38,
 			errors: vec![],

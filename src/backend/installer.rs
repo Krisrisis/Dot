@@ -22,6 +22,12 @@ impl PackageInstaller for DpkgInstaller {
 	fn program(&self) -> &'static str { "/usr/bin/dpkg" }
 }
 
+/// Stable installer factory: dpkg remains the actual installer for every
+/// selection mode in the 0.20.x line.
+pub fn installer_for(_mode: super::BackendMode) -> Box<dyn PackageInstaller> {
+	Box::new(DpkgInstaller)
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -31,5 +37,14 @@ mod tests {
 		let installer = DpkgInstaller;
 		assert_eq!(installer.name(), "dpkg");
 		assert_eq!(installer.program(), "/usr/bin/dpkg");
+		for mode in [
+			super::super::BackendMode::Auto,
+			super::super::BackendMode::Rust,
+			super::super::BackendMode::Legacy,
+		] {
+			let selected = installer_for(mode);
+			assert_eq!(selected.name(), "dpkg");
+			assert_eq!(selected.program(), "/usr/bin/dpkg");
+		}
 	}
 }

@@ -51,6 +51,12 @@ impl DependencyResolver for LegacyLibaptResolver {
 	}
 }
 
+/// Stable factory used by the frontend boundary. Until the native solver is
+/// ready every selection mode falls back to the libapt-backed adapter.
+pub fn resolver_for(_mode: super::BackendMode) -> Box<dyn DependencyResolver> {
+	Box::new(LegacyLibaptResolver)
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -61,5 +67,17 @@ mod tests {
 		let outcome = resolver.resolve(&ResolveRequest::default()).unwrap();
 		assert_eq!(resolver.name(), "libapt (rust-apt depcache)");
 		assert_eq!(outcome, ResolveOutcome::default());
+	}
+
+	#[test]
+	fn resolver_factory_keeps_the_stable_libapt_fallback() {
+		for mode in [
+			super::super::BackendMode::Auto,
+			super::super::BackendMode::Rust,
+			super::super::BackendMode::Legacy,
+		] {
+			let resolver = resolver_for(mode);
+			assert_eq!(resolver.name(), "libapt (rust-apt depcache)");
+		}
 	}
 }

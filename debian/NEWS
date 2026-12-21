@@ -1,3 +1,15 @@
+dot (0.20.2) unstable; urgency=medium
+
+  Package state metadata handling is more tolerant: missing or malformed
+  extended state records are ignored and installed and available versions are
+  merged into a consistent read-only view with candidate selection validated
+  against the system package cache.
+
+  Repository metadata checksum support now includes SHA-512 in addition to
+  SHA-256. No command output or configuration changes are required.
+
+ -- Blake Lee <blake@volian.org>  Mon, 21 Dec 2026 18:00:00 +0800
+
 dot (0.20.1) unstable; urgency=medium
 
   ETA and remaining time are now derived from wall-clock time. The countdown

@@ -1,3 +1,14 @@
+dot (0.20.2) unstable; urgency=medium
+
+  * Improve package state data handling: tolerate missing or malformed
+    extended state records, merge installed and available version metadata
+    into a consistent read-only view, and validate candidate selection.
+  * Add SHA-512 checksum parsing and verification for repository metadata
+    alongside the existing SHA-256 support.
+  * Keep existing query, configuration and transaction behaviour unchanged.
+
+ -- Blake Lee <blake@volian.org>  Mon, 21 Dec 2026 18:00:00 +0800
+
 dot (0.20.1) unstable; urgency=medium
 
   * Estimate ETA from wall-clock time so the countdown keeps advancing during

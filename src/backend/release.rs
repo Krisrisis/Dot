@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Result, bail};
 use indexmap::IndexMap;
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha512};
 
 use super::deb822::parse_stanzas;
 
@@ -29,6 +29,7 @@ pub struct ReleaseFile {
 	pub components: Vec<String>,
 	pub architectures: Vec<String>,
 	pub sha256: BTreeMap<String, FileChecksum>,
+	pub sha512: BTreeMap<String, FileChecksum>,
 	pub fields: IndexMap<String, String>,
 }
 
@@ -92,6 +93,7 @@ pub fn parse_release(text: &str) -> Result<ReleaseFile> {
 		components: words(stanza.get("Components")),
 		architectures: words(stanza.get("Architectures")),
 		sha256: parse_checksums(stanza.get("SHA256")),
+		sha512: parse_checksums(stanza.get("SHA512")),
 		fields: stanza.clone(),
 	};
 	if release.suite.is_none()
@@ -125,6 +127,19 @@ impl ReleaseFile {
 			return false;
 		}
 		hex(&Sha256::digest(data)) == expected.hash
+	}
+
+	pub fn checksum_sha512(&self, path: &str) -> Option<&FileChecksum> { self.sha512.get(path) }
+
+	/// Returns true when `data` matches the listed SHA-512 hash and size.
+	pub fn verify_sha512(&self, path: &str, data: &[u8]) -> bool {
+		let Some(expected) = self.sha512.get(path) else {
+			return false;
+		};
+		if expected.size != data.len() as u64 {
+			return false;
+		}
+		hex(&Sha512::digest(data)) == expected.hash
 	}
 }
 
@@ -163,6 +178,24 @@ mod tests {
 		assert!(!release.verify_sha256("main/binary-amd64/Packages.gz", b"no"));
 		assert!(!release.verify_sha256("main/binary-arm64/Packages.gz", b"hello"));
 		assert!(!release.verify_sha256("missing", b"hi"));
+	}
+
+	#[test]
+	fn parses_and_verifies_sha512_checksums() {
+		let release_text = "Origin: Debian\nSuite: bookworm\nArchitectures: amd64\nComponents: main\nSHA256:\n \
+		                     8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4 2 \
+		                     main/binary-amd64/Packages\nSHA512:\n \
+		                     150a14ed5bea6cc731cf86c41566ac427a8db48ef1b9fd626664b3bfbb99071fa4c922f33dde38719b8c8354e2b7ab9d77e0e67fc12843920a712e73d558e197 2 \
+		                     main/binary-amd64/Packages\n";
+		let release = parse_release(release_text).unwrap();
+		assert!(release.verify_sha256("main/binary-amd64/Packages", b"hi"));
+		assert!(release.verify_sha512("main/binary-amd64/Packages", b"hi"));
+		assert!(!release.verify_sha512("main/binary-amd64/Packages", b"no"));
+		assert!(!release.verify_sha512("missing", b"hi"));
+		assert_eq!(
+			release.checksum_sha512("main/binary-amd64/Packages").unwrap().size,
+			2
+		);
 	}
 
 	#[test]
