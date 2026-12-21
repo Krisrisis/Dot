@@ -1,8 +1,21 @@
-dot (0.20.0) unstable; urgency=medium
+dot (0.20.1) unstable; urgency=medium
 
-  * Start the Rust APT backend rewrite (0.20.0 stage): native source list
-    parsing (sources.list and Deb822 .sources), Packages index parsing
-    (plain/gzip/xz/zstd), Debian version comparison, Release/InRelease
+  * Rust APT backend stage 2: Release/InRelease signature verification,
+    Packages index SHA-256 cross-check against libapt, and download
+    with hash validation.
+  * ETA wall-clock stabilization: countdown does not freeze during
+    brief stalls; sliding-window rate samples clamped to wall-clock
+    elapsed so brief unresponsiveness does not freeze the display.
+  * Terminal-width truncation: help headings and all wide output
+    truncated with `...` when exceeding current column width.
+  * dot fetch region filtering: mirrors limited to user's detected
+    locale country before speed-probing; global fallback when no
+    regional mirrors exist.
+  * Color output: help heading colored via Theme/Color logic; logger
+    level labels (Error/Warning/Info) already styled; remaining
+    colorless paths follow existing Theme/Color adaptation.
+
+  -- Krisrisis <krisrisis@example.org>
     metadata parsing with SHA-256 verification and a dpkg status reader.
     Source parsing is wired into dot.sources preferred mirrors and dot fetch
     with a legacy fallback, selected via DOT_BACKEND or [dot] backend; the new

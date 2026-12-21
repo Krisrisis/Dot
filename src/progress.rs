@@ -3,10 +3,11 @@
 //! This module owns the progress state model used by call sites, the plain
 //! progress renderer, and the selection of the ratatui progress backend.
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::env;
 use std::io::{IsTerminal, Write, stderr};
-use std::time::Instant;
+use std::time::SystemTime;
 
 use anyhow::Result;
 use rust_apt::util::time_str;
@@ -208,7 +209,15 @@ pub(crate) struct ProgressState {
 	length: u64,
 	position: u64,
 	transferred: u64,
-	started: Instant,
+	/// Wall-clock anchor. ETA must follow real time so the countdown keeps
+	/// moving even when the process is briefly unresponsive.
+	started: SystemTime,
+	/// Monotonic floor: a wall-clock adjustment must never rewind the display.
+	last_elapsed: Cell<f64>,
+	/// Projected finish time (in wall-clock elapsed seconds). During a stall
+	/// the rate is zero, so this deadline is kept and the remaining countdown
+	/// continues to tick down instead of freezing.
+	eta_deadline: Cell<Option<f64>>,
 	/// `(elapsed_secs, transferred)` samples for the sliding-window rate.
 	rate_samples: VecDeque<(f64, u64)>,
 	view: ProgressView,
@@ -230,7 +239,9 @@ impl ProgressState {
 			length: 0,
 			position: 0,
 			transferred: 0,
-			started: Instant::now(),
+			started: SystemTime::now(),
+			last_elapsed: Cell::new(0.0),
+			eta_deadline: Cell::new(None),
 			rate_samples: VecDeque::new(),
 			view,
 			step: view.default_step(),
@@ -307,6 +318,7 @@ impl ProgressState {
 			self.position = self.position.saturating_sub(delta);
 			self.transferred = self.transferred.saturating_sub(delta);
 			self.rate_samples.clear();
+			self.eta_deadline.set(None);
 			self.touch();
 		}
 	}
@@ -321,6 +333,7 @@ impl ProgressState {
 				self.position = pos;
 				self.transferred = pos;
 				self.rate_samples.clear();
+				self.eta_deadline.set(None);
 			}
 			self.touch();
 		}
@@ -397,10 +410,26 @@ impl ProgressState {
 		if let Some(elapsed) = self.frozen_elapsed {
 			return elapsed.as_secs_f64();
 		}
-		self.started.elapsed().as_secs_f64()
+		let wall = self
+			.started
+			.elapsed()
+			.unwrap_or_default()
+			.as_secs_f64();
+		let last = self.last_elapsed.get();
+		if wall < last {
+			last
+		} else {
+			self.last_elapsed.set(wall);
+			wall
+		}
 	}
 
 	pub(crate) fn elapsed(&self) -> u64 { self.elapsed_secs().ceil() as u64 }
+
+	/// Record a rate sample from the clock alone. Called on every renderer tick
+	/// so a stall shows up as elapsed time with no new bytes, instead of leaving
+	/// the window stale until the next chunk arrives.
+	pub(crate) fn sample_now(&mut self) { self.record_rate_sample(); }
 
 	pub(crate) fn rate(&self) -> u64 {
 		if let Some(rate) = self.window_rate() {
@@ -440,12 +469,19 @@ impl ProgressState {
 			return None;
 		}
 
+		let now = self.elapsed_secs();
 		let rate = self.rate();
-		if rate == 0 {
-			return None;
+		if rate > 0 {
+			let remaining = (self.length - self.position) as f64;
+			self.eta_deadline.set(Some(now + remaining / rate as f64));
 		}
 
-		Some(((self.length - self.position) as f64 / rate as f64).ceil() as u64)
+		// A zero window rate means a stall. Keep the last projected finish
+		// time and tick the countdown down against the wall clock instead of
+		// freezing the display until the next chunk arrives.
+		self.eta_deadline
+			.get()
+			.map(|deadline| (deadline - now).max(0.0).ceil() as u64)
 	}
 
 	pub(crate) fn ratio(&self) -> f64 {
@@ -812,6 +848,12 @@ impl<'a> Progress<'a> {
 
 	pub fn revision(&self) -> u64 { self.state.revision() }
 
+	pub fn elapsed(&self) -> u64 { self.state.elapsed() }
+
+	/// Take a clock-only rate sample so stalls are reflected in the ETA even
+	/// when no bytes arrive.
+	pub fn sample(&mut self) { self.state.sample_now(); }
+
 	pub fn hidden(&self) -> bool { self.state.hidden() }
 
 	pub fn hide(&mut self) -> Result<()> {
@@ -926,7 +968,7 @@ mod preview;
 
 #[cfg(test)]
 mod tests {
-	use std::time::Duration;
+	use std::time::{Duration, SystemTime};
 
 	use ratatui::buffer::Buffer;
 	use ratatui::layout::Rect;
@@ -1504,6 +1546,54 @@ mod tests {
 		assert!(eta.windows(2).all(|pair| pair[1] <= pair[0]));
 		assert!(eta.last().is_some_and(|eta| *eta <= 7));
 	}
+
+	#[test]
+	fn eta_countdown_keeps_ticking_during_a_stall_on_the_wall_clock() {
+		let mut state = frozen_state(ProgressView::Download { mirrors: 1 }, 0, 0, 0.0);
+		state.set_length(10_000_000);
+		state.frozen_elapsed = Some(Duration::from_secs_f64(1.0));
+		state.inc(1_000_000);
+		let before = state.eta().unwrap();
+		assert_eq!(before, 9);
+
+		// Four seconds pass with no bytes: renderer ticks still sample the
+		// clock, so the window rate drops to zero and the deadline is kept.
+		state.frozen_elapsed = Some(Duration::from_secs_f64(5.0));
+		state.sample_now();
+		let during = state.eta().unwrap();
+		assert!(during > 0 && during < before);
+		assert_eq!(before - during, 4, "countdown must follow wall-clock time");
+
+		// Once bytes resume the estimate is recomputed from the recent rate.
+		state.frozen_elapsed = Some(Duration::from_secs_f64(6.0));
+		state.inc(1_000_000);
+		assert_ne!(state.eta().unwrap(), during);
+	}
+
+	#[test]
+	fn clock_ticks_record_rate_samples_without_new_bytes() {
+		let mut state = frozen_state(ProgressView::Download { mirrors: 1 }, 0, 0, 1.0);
+		state.set_length(1_000_000);
+		state.inc(500_000);
+		assert_eq!(state.rate_samples.len(), 1);
+		state.frozen_elapsed = Some(Duration::from_secs_f64(1.2));
+		state.sample_now();
+		assert_eq!(state.rate_samples.len(), 2);
+		assert_eq!(state.rate_samples.back().unwrap().1, 500_000);
+		assert_eq!(state.rate(), 0);
+	}
+
+	#[test]
+	fn elapsed_never_rewinds_when_the_wall_clock_is_adjusted() {
+		let mut state = ProgressState::new(ProgressView::Install);
+		assert!(state.elapsed() <= 1);
+		// Simulate a clock correction moving the wall clock backwards. The
+		// display must not jump a full hour forward (only the sub-second
+		// monotonic floor may round up to one second).
+		state.started = SystemTime::now() + Duration::from_secs(3600);
+		assert!(state.elapsed() <= 1, "wall-clock rewind changed elapsed");
+	}
+
 	#[test]
 	fn plain_progress_uses_solid_blocks_and_theme_colors_when_enabled() {
 		use crate::config::Switch;

@@ -2,6 +2,7 @@ mod mirrors;
 mod net;
 mod output;
 mod release;
+mod region;
 mod score;
 mod sources;
 
@@ -10,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use anyhow::{Result, bail};
 
 use crate::config::Config;
+use crate::cmd::fetch::region::effective_countries;
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::steps::{StepIcon, big_heading};
 use crate::render::text::Align;
@@ -94,17 +96,6 @@ async fn ensure_healthy_mirrors(
 	Ok(result)
 }
 
-fn selected_countries(config: &Config) -> Option<HashSet<String>> {
-	let values = config.countries()?;
-	let mut countries = HashSet::new();
-
-	for value in values {
-		countries.insert(value.to_uppercase());
-	}
-
-	Some(countries)
-}
-
 fn remove_existing_sources(net_select: &mut HashSet<String>, sources: &HashSet<String>) {
 	let mut remove = HashSet::new();
 
@@ -164,13 +155,16 @@ pub async fn fetch(config: &Config) -> Result<()> {
 	let component = release::get_component(config, &distro)?;
 	debug!("Initial component '{component}'");
 
-	let countries = selected_countries(config);
+	let config_countries: Option<HashSet<String>> = config
+		.countries()
+		.map(|v| v.iter().map(|c| c.to_uppercase()).collect());
+	let countries = effective_countries(config_countries.as_ref());
 
 	// Get the current sources on disk to not create duplicates
 	let sources = sources::parse_sources(config)?;
 	debug!("Sources on disk {sources:#?}");
 
-	// Get the mirrors
+	// Get the mirrors, limited to the effective country region if detected.
 	let mut net_select = mirrors::fetch_mirrors(config, &countries, &distro).await?;
 	debug!("NetSelect size '{}'", net_select.len());
 

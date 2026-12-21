@@ -33,3 +33,6 @@ perf.data*
 
 # Local backend reference sources (never published)
 /reference/
+
+# Locally built binary
+/dot

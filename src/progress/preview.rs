@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -54,7 +54,7 @@ fn transfer_state(view: ProgressView) -> ProgressState {
 	state.length = 33 * MIB;
 	state.position = 19 * MIB;
 	state.transferred = state.position;
-	state.started = Instant::now() - Duration::from_millis(3500);
+	state.started = SystemTime::now() - Duration::from_millis(3500);
 	state.frozen_elapsed = Some(Duration::from_millis(3500));
 	state
 }
@@ -160,7 +160,7 @@ fn tui_preview() {
 	install.set_step(ProgressStep::new(StepIcon::Install, 5, 6));
 	install.set_length(100);
 	install.set_position(43);
-	install.started = Instant::now() - Duration::from_millis(7500);
+	install.started = SystemTime::now() - Duration::from_millis(7500);
 	install.frozen_elapsed = Some(Duration::from_millis(7500));
 	install.set_item("libssl3t64:arm64".into());
 	install.set_message(ProgressMessage::new(
@@ -173,7 +173,7 @@ fn tui_preview() {
 	score.set_step(ProgressStep::new(StepIcon::Mirror, 2, 3));
 	score.set_length(12);
 	score.set_position(7);
-	score.started = Instant::now() - Duration::from_millis(3500);
+	score.started = SystemTime::now() - Duration::from_millis(3500);
 	score.frozen_elapsed = Some(Duration::from_millis(3500));
 	score.set_message(ProgressMessage::new(
 		"Testing: ",

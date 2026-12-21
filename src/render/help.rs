@@ -18,11 +18,12 @@ pub fn heading() -> String {
 		&crate::t!("help-title"),
 		context.glyphs,
 	);
+	let title = crate::render::text::truncate_with_ellipsis(&title, context.width.max(1));
 	Color::new(color_mode(), ThemePalette::default()).color(Theme::Primary, title)
 }
 
 /// Effective colour switch from the raw CLI/env before clap parses help.
-fn color_mode() -> Switch {
+pub(crate) fn color_mode() -> Switch {
 	if std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty()) {
 		return Switch::Never;
 	}

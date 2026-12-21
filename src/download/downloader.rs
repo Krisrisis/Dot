@@ -394,6 +394,7 @@ impl Downloader {
 		let mut tick = Instant::now();
 		let mut current = 0;
 		let mut rendered_revision = None;
+		let mut rendered_elapsed = None;
 		'outer: loop {
 			if current == total {
 				progress.clean_up()?;
@@ -454,13 +455,20 @@ impl Downloader {
 			}
 
 			if tick.elapsed() >= tick_rate {
+				// Sample the clock even when no bytes arrive: a stall must
+				// lower the recent rate instead of leaving a stale estimate.
+				progress.sample();
 				progress.set_items(current, total);
 				progress.set_mirrors(mirror_transfers.rows(&self.domains.active().await));
 
 				let revision = progress.revision();
-				if rendered_revision != Some(revision) {
+				let elapsed = progress.elapsed();
+				// Wall-clock seconds advance without any transfer event, so
+				// redraw when they change and keep the countdown moving.
+				if rendered_revision != Some(revision) || rendered_elapsed != Some(elapsed) {
 					progress.render()?;
 					rendered_revision = Some(revision);
+					rendered_elapsed = Some(elapsed);
 				}
 				tick = Instant::now();
 			}
