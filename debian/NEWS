@@ -1,3 +1,20 @@
+dot (0.20.1) unstable; urgency=medium
+
+  ETA and remaining time are now derived from wall-clock time. The countdown
+  continues to advance when the program is briefly unresponsive, and the
+  sliding-window speed estimate records stall time so it recovers to the
+  current transfer rate.
+
+  Help output and wide command output fit the current terminal width, with
+  over-wide text truncated using an ellipsis. The help body now follows the
+  dot theme colours and honours --color/NO_COLOR.
+
+  `dot fetch` detects the user's country from locale environment variables and
+  only speed-probes mirrors for that region; --country still takes priority
+  and a global fallback is used when no regional mirrors are available.
+
+ -- Blake Lee <blake@volian.org>  Mon, 21 Dec 2026 10:00:00 +0800
+
 dot (0.20.0) unstable; urgency=medium
 
   This release starts the Rust APT backend rewrite. Stage 1 implements and

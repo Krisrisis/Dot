@@ -1,21 +1,26 @@
 dot (0.20.1) unstable; urgency=medium
 
-  * Rust APT backend stage 2: Release/InRelease signature verification,
-    Packages index SHA-256 cross-check against libapt, and download
-    with hash validation.
-  * ETA wall-clock stabilization: countdown does not freeze during
-    brief stalls; sliding-window rate samples clamped to wall-clock
-    elapsed so brief unresponsiveness does not freeze the display.
-  * Terminal-width truncation: help headings and all wide output
-    truncated with `...` when exceeding current column width.
-  * dot fetch region filtering: mirrors limited to user's detected
-    locale country before speed-probing; global fallback when no
-    regional mirrors exist.
-  * Color output: help heading colored via Theme/Color logic; logger
-    level labels (Error/Warning/Info) already styled; remaining
-    colorless paths follow existing Theme/Color adaptation.
+  * Estimate ETA from wall-clock time so the countdown keeps advancing during
+    brief stalls, record clock ticks in the sliding rate window, and clamp the
+    displayed elapsed time against backward clock adjustments.
+  * Fit help headings and help body wrapping to the current terminal width,
+    truncating over-wide titles with an ellipsis while keeping existing width
+    handling for tables, frames, steps, errors, trees and progress views.
+  * Restrict `dot fetch` speed probing to mirrors from the locale-detected
+    country (for example en_US -> US, pt_BR -> BR, zh_CN -> CN), with an
+    explicit --country override and a global fallback when no regional mirrors
+    are available.
+  * Colour the clap-rendered help body (usage, commands, options, literals,
+    placeholders and errors) with the dot theme, honouring --color and
+    NO_COLOR consistently with the rest of the CLI.
 
-  -- Krisrisis <krisrisis@example.org>
+ -- Blake Lee <blake@volian.org>  Mon, 21 Dec 2026 10:00:00 +0800
+
+dot (0.20.0) unstable; urgency=medium
+
+  * Start the Rust APT backend rewrite (0.20.0 stage): native source list
+    parsing (sources.list and Deb822 .sources), Packages index parsing
+    (plain/gzip/xz/zstd), Debian version comparison, Release/InRelease
     metadata parsing with SHA-256 verification and a dpkg status reader.
     Source parsing is wired into dot.sources preferred mirrors and dot fetch
     with a legacy fallback, selected via DOT_BACKEND or [dot] backend; the new
