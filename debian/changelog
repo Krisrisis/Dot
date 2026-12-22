@@ -1,3 +1,16 @@
+dot (0.20.3) unstable; urgency=medium
+
+  * Add read-only .deb package content inspection: control metadata,
+    conffiles, maintainer scripts (read but never executed) and the data
+    archive file listing.
+  * Improve dependency resolution for simple dependency graphs while keeping
+    existing behavior for complex transactions.
+  * Validate read-only package query results against the system package cache
+    and keep status/extended-state parsing aligned with dpkg data.
+  * Keep dpkg as the package installer and status database writer.
+
+ -- Blake Lee <blake@volian.org>  Tue, 22 Dec 2026 10:00:00 +0800
+
 dot (0.20.2) unstable; urgency=medium
 
   * Improve package state data handling: tolerate missing or malformed

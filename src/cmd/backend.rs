@@ -12,8 +12,9 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use serde::Serialize;
 
+use crate::backend::cache::{PackageView, QueryEquivalence, compare_query_views};
 use crate::backend::installer::{DpkgInstaller, PackageInstaller};
-use crate::backend::resolver::{DependencyResolver, LegacyLibaptResolver};
+use crate::backend::resolver::resolver_for;
 use crate::backend::{self, cache, packages, sources, state, version::DebianVersion};
 use crate::config::{Config, Paths};
 use crate::libdot::cache_with_policy;
@@ -46,6 +47,9 @@ pub struct BackendReport {
 	pub cache_versions: usize,
 	pub cache_candidate_checks: usize,
 	pub cache_candidate_agree: usize,
+	pub query_checks: usize,
+	pub query_agree: usize,
+	pub query_differences: Vec<String>,
 	pub version_checks: usize,
 	pub version_agree: usize,
 	pub errors: Vec<String>,
@@ -105,10 +109,11 @@ fn collect_index_files(lists_dir: &Path) -> Vec<PathBuf> {
 /// Builds the backend report from the live system.
 pub async fn collect_report(config: &Config) -> Result<BackendReport> {
 	let mode = backend::mode(config);
+	let resolver = resolver_for(mode);
 	let mut report = BackendReport {
 		mode: mode.label().to_string(),
 		rust_enabled: mode.uses_rust(),
-		resolver: LegacyLibaptResolver.name().to_string(),
+		resolver: resolver.name().to_string(),
 		installer: DpkgInstaller.name().to_string(),
 		..BackendReport::default()
 	};
@@ -176,7 +181,7 @@ pub async fn collect_report(config: &Config) -> Result<BackendReport> {
 		let extended_path = PathBuf::from(
 			config
 				.apt
-				.file("Dir::State::extended_states", "/var/lib/dpkg/extended_states"),
+				.file("Dir::State::extended_states", "/var/lib/apt/extended_states"),
 		);
 		match cache::load_cache(&lists_dir, &status_path, Some(&extended_path)).await {
 			Ok(loaded) => {
@@ -199,9 +204,21 @@ pub async fn collect_report(config: &Config) -> Result<BackendReport> {
 	// installed package that has a candidate version.
 	match cache_with_policy(&[]) {
 		Ok(cache) => {
+			let mut views = Vec::new();
 			for pkg in cache.iter() {
-				let (Some(installed), Some(candidate)) = (pkg.installed(), pkg.candidate())
-				else {
+				let installed = pkg.installed();
+				let candidate = pkg.candidate();
+				let view = PackageView {
+					package: pkg.name().to_string(),
+					architecture: pkg.arch().to_string(),
+					installed: installed.as_ref().map(|v| v.version().to_string()),
+					candidate: candidate.as_ref().map(|v| v.version().to_string()),
+					auto_installed: pkg.is_auto_installed(),
+				};
+				if view.installed.is_some() || view.candidate.is_some() {
+					views.push(view);
+				}
+				let (Some(installed), Some(candidate)) = (installed, candidate) else {
 					continue;
 				};
 				let (Ok(installed_ver), Ok(candidate_ver)) = (
@@ -228,6 +245,13 @@ pub async fn collect_report(config: &Config) -> Result<BackendReport> {
 						report.cache_candidate_agree += 1;
 					}
 				}
+			}
+			if let Some(merged) = &merged_cache {
+				let mut equivalence = QueryEquivalence::default();
+				compare_query_views(&views, merged, &mut equivalence);
+				report.query_checks = equivalence.checked;
+				report.query_agree = equivalence.agree;
+				report.query_differences = equivalence.differences;
 			}
 		},
 		Err(error) => report
@@ -364,6 +388,9 @@ mod tests {
 			cache_versions: 70,
 			cache_candidate_checks: 38,
 			cache_candidate_agree: 38,
+			query_checks: 40,
+			query_agree: 40,
+			query_differences: Vec::new(),
 			version_checks: 38,
 			version_agree: 38,
 			errors: vec![],

@@ -1,6 +1,6 @@
 //! Merged read-only package state/cache view (0.20.2).
 //!
-//! Combines the dpkg status database, `/var/lib/dpkg/extended_states` and
+//! Combines the dpkg status database, `/var/lib/apt/extended_states` and
 //! every parsed `Packages` index into one candidate-version view. It is
 //! intentionally independent of frontend rendering and never writes state:
 //! dpkg remains the owner of the status database, while libapt continues to
@@ -92,6 +92,80 @@ pub struct StateCache {
 pub struct CacheLoad {
 	pub cache: StateCache,
 	pub errors: Vec<String>,
+}
+
+/// Query projection used to compare the merged cache with libapt for read-only
+/// commands (`show`, `policy`, `tree` base metadata).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PackageView {
+	pub package: String,
+	pub architecture: String,
+	pub installed: Option<String>,
+	pub candidate: Option<String>,
+	pub auto_installed: bool,
+}
+
+impl PackageView {
+	pub fn from_entry(entry: &PackageEntry) -> Self {
+		Self {
+			package: entry.package.clone(),
+			architecture: entry.architecture.clone(),
+			installed: entry.installed.as_ref().map(|v| v.as_str().to_string()),
+			candidate: entry.candidate.as_ref().map(|v| v.as_str().to_string()),
+			auto_installed: entry.auto_installed,
+		}
+	}
+}
+
+/// Equivalence result for a batch of read-only query projections.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QueryEquivalence {
+	pub checked: usize,
+	pub agree: usize,
+	pub differences: Vec<String>,
+}
+
+/// Compares libapt-derived package views against the merged cache. Differences
+/// are recorded and the caller keeps libapt as the query source.
+pub fn compare_query_views(
+	expected: &[PackageView],
+	cache: &StateCache,
+	out: &mut QueryEquivalence,
+) {
+	for view in expected {
+		out.checked += 1;
+		let actual = cache
+			.get_arch(&view.package, &view.architecture)
+			.or_else(|| cache.get(&view.package))
+			.map(|entry| {
+				let mut actual = PackageView::from_entry(entry);
+				// APT reports arch:all packages under the native architecture;
+				// dpkg status/index records use `all`.
+				if actual.architecture == "all" {
+					actual.architecture = view.architecture.clone();
+				}
+				actual
+			});
+		match actual {
+			Some(actual) if actual == *view => out.agree += 1,
+			Some(actual) => out.differences.push(format!(
+				"{}:{}: libapt installed={:?} candidate={:?} auto={} vs cache installed={:?} candidate={:?} auto={} arch={}",
+				view.package,
+				view.architecture,
+				view.installed,
+				view.candidate,
+				view.auto_installed,
+				actual.installed,
+				actual.candidate,
+				actual.auto_installed,
+				actual.architecture
+			)),
+			None => out.differences.push(format!(
+				"{}:{}: missing from merged cache",
+				view.package, view.architecture
+			)),
+		}
+	}
 }
 
 impl StateCache {
@@ -406,6 +480,37 @@ mod tests {
 		assert_eq!(entry.candidate.as_ref().unwrap().as_str(), "1:2.0-1");
 		assert_eq!(entry.versions.len(), 1);
 		assert_eq!(entry.versions[0].source, VersionSource::DpkgStatus);
+	}
+
+	#[test]
+	fn query_view_comparison_reports_matches_and_differences() {
+		let cache = merge_cache(
+			vec![status_record("bash", "5.2-2", "amd64", true)],
+			&[],
+			vec![index(&[("bash", "5.2-3", "amd64", None), ("curl", "8.5", "amd64", None)])],
+		);
+		let expected = vec![
+			PackageView {
+				package: "bash".into(),
+				architecture: "amd64".into(),
+				installed: Some("5.2-2".into()),
+				candidate: Some("5.2-3".into()),
+				auto_installed: false,
+			},
+			PackageView {
+				package: "curl".into(),
+				architecture: "amd64".into(),
+				installed: None,
+				candidate: Some("8.4".into()),
+				auto_installed: false,
+			},
+		];
+		let mut equivalence = QueryEquivalence::default();
+		compare_query_views(&expected, &cache, &mut equivalence);
+		assert_eq!(equivalence.checked, 2);
+		assert_eq!(equivalence.agree, 1);
+		assert_eq!(equivalence.differences.len(), 1);
+		assert!(equivalence.differences[0].contains("curl:amd64"));
 	}
 
 	#[tokio::test]

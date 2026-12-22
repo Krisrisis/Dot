@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use indexmap::IndexMap;
 
 use super::deb822::stanzas_lenient;
@@ -70,6 +70,50 @@ pub fn read_extended_states(path: &Path) -> Result<Vec<ExtendedState>> {
 	let text = std::fs::read_to_string(path)
 		.with_context(|| format!("failed to read extended states {}", path.display()))?;
 	Ok(parse_extended_states(&text))
+}
+
+/// Boundary for writing the dpkg-format status database. In the 0.20.x line
+/// dpkg remains the only writer; the interface exists so a native writer can
+/// be added later without changing callers.
+pub trait StateWriter {
+	fn name(&self) -> &'static str;
+
+	/// Whether this implementation may write status files directly.
+	fn direct_write_supported(&self) -> bool;
+
+	fn write_status(&mut self, path: &Path, packages: &[InstalledPackage]) -> Result<()>;
+
+	fn write_extended_states(&mut self, path: &Path, states: &[ExtendedState]) -> Result<()>;
+}
+
+/// Active boundary implementation: actual writes stay with dpkg.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DpkgStateWriter;
+
+impl StateWriter for DpkgStateWriter {
+	fn name(&self) -> &'static str { "dpkg (status database owner)" }
+
+	fn direct_write_supported(&self) -> bool { false }
+
+	fn write_status(&mut self, path: &Path, _packages: &[InstalledPackage]) -> Result<()> {
+		bail!(
+			"direct status database writing is not enabled; dpkg remains the writer ({})",
+			path.display()
+		)
+	}
+
+	fn write_extended_states(&mut self, path: &Path, _states: &[ExtendedState]) -> Result<()> {
+		bail!(
+			"direct extended_states writing is not enabled; dpkg remains the writer ({})",
+			path.display()
+		)
+	}
+}
+
+/// Stable state-writer factory. Every mode keeps dpkg as the actual writer
+/// until the native writer is implemented and validated.
+pub fn state_writer_for(_mode: super::BackendMode) -> Box<dyn StateWriter> {
+	Box::new(DpkgStateWriter)
 }
 
 /// Parses dpkg status file content, skipping incomplete or malformed stanzas.
@@ -141,5 +185,103 @@ mod tests {
 		assert!(!states[1].auto_installed);
 		assert_eq!(states[2].package, "false-flag");
 		assert!(!states[2].auto_installed);
+	}
+
+	#[test]
+	fn real_status_and_extended_states_match_dpkg_when_available() {
+		let status_path = Path::new("/var/lib/dpkg/status");
+		if !status_path.is_file() {
+			return;
+		}
+		let Ok(output) = std::process::Command::new("dpkg-query")
+			.args(["-W", "-f=${Package}\t${Architecture}\t${Version}\t${Status}\n"])
+			.output()
+		else {
+			return;
+		};
+		if !output.status.success() {
+			return;
+		}
+		let mut expected = String::from_utf8_lossy(&output.stdout)
+			.lines()
+			.filter_map(|line| {
+				let mut parts = line.split('\t');
+				let package = parts.next()?.to_string();
+				let architecture = parts.next()?.to_string();
+				let version = parts.next()?.to_string();
+				let status = parts.next()?.to_string();
+				if package.is_empty() || version.is_empty() || architecture.is_empty() {
+					return None;
+				}
+				Some((package, architecture, version, status))
+			})
+			.collect::<Vec<_>>();
+		let mut actual = read_status(status_path)
+			.unwrap()
+			.into_iter()
+			.map(|pkg| {
+				(
+					pkg.package,
+					pkg.architecture,
+					pkg.version.as_str().to_string(),
+					pkg.status,
+				)
+			})
+			.collect::<Vec<_>>();
+		expected.sort();
+		actual.sort();
+		assert_eq!(actual, expected);
+
+		let extended_path = Path::new("/var/lib/apt/extended_states");
+		if !extended_path.is_file() {
+			return;
+		}
+		let Ok(auto_output) = std::process::Command::new("apt-mark")
+			.arg("showauto")
+			.output()
+		else {
+			return;
+		};
+		if !auto_output.status.success() {
+			return;
+		}
+		let mut expected_auto = String::from_utf8_lossy(&auto_output.stdout)
+			.lines()
+			.map(str::trim)
+			.filter(|line| !line.is_empty())
+			.map(str::to_string)
+			.collect::<Vec<_>>();
+		let mut actual_auto = read_extended_states(extended_path)
+			.unwrap()
+			.into_iter()
+			.filter(|state| state.auto_installed)
+			.map(|state| state.package)
+			.collect::<Vec<_>>();
+		expected_auto.sort();
+		actual_auto.sort();
+		assert_eq!(actual_auto, expected_auto);
+	}
+
+	#[test]
+	fn state_writer_boundary_keeps_dpkg_as_the_only_writer() {
+		for mode in [
+			super::super::BackendMode::Auto,
+			super::super::BackendMode::Rust,
+			super::super::BackendMode::Legacy,
+		] {
+			let mut writer = state_writer_for(mode);
+			assert_eq!(writer.name(), "dpkg (status database owner)");
+			assert!(!writer.direct_write_supported());
+			let err = writer
+				.write_status(Path::new("/tmp/dot-test-status"), &[])
+				.unwrap_err()
+				.to_string();
+			assert!(err.contains("dpkg"));
+			let err = writer
+				.write_extended_states(Path::new("/tmp/dot-test-extended"), &[])
+				.unwrap_err()
+				.to_string();
+			assert!(err.contains("dpkg"));
+		}
 	}
 }
