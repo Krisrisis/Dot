@@ -146,7 +146,10 @@ fn print_history_notice(notice: &paths::HistoryNotice, debug: bool) {
 		),
 	};
 	if debug {
-		eprintln!("{message}");
+		let width = crate::render::capability::stderr_columns();
+		for line in crate::render::text::fit_lines(&message, width) {
+			eprintln!("{line}");
+		}
 	}
 }
 
@@ -164,8 +167,21 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 			) {
 				// clap trims the leading blank line from help templates, so add
 				// the separating blank line that every other heading uses.
+				let rendered = err.render();
+				let text = if crate::render::help::color_enabled() {
+					rendered.ansi().to_string()
+				} else {
+					rendered.to_string()
+				};
+				let width = crate::render::capability::stdout_columns();
+				let fitted = crate::render::help::fit_help_text(&text, width);
 				println!();
-				err.print().ok();
+				print!("{fitted}");
+				if !fitted.ends_with('\n') {
+					println!();
+				}
+				use std::io::Write;
+				let _ = std::io::stdout().flush();
 				std::process::exit(0);
 			}
 			err.exit();
@@ -180,14 +196,15 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 	)?;
 	if let Some(path) = legacy_config {
 		if derived.debug {
-			eprintln!(
-				"{}",
-				crate::t!(
-					"config-legacy-fallback",
-					"path" => path.display().to_string(),
-					"target" => DEFAULT_CONFIG_PATH
-				)
+			let message = crate::t!(
+				"config-legacy-fallback",
+				"path" => path.display().to_string(),
+				"target" => DEFAULT_CONFIG_PATH
 			);
+			let width = crate::render::capability::stderr_columns();
+			for line in crate::render::text::fit_lines(&message, width) {
+				eprintln!("{line}");
+			}
 		}
 		if derived.config.is_none() {
 			let target = Path::new(DEFAULT_CONFIG_PATH);
@@ -203,7 +220,11 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 				if let Err(err) = migrate()
 					&& derived.debug
 				{
-					eprintln!("Could not migrate legacy configuration: {err}");
+					let message = format!("Could not migrate legacy configuration: {err}");
+					let width = crate::render::capability::stderr_columns();
+					for line in crate::render::text::fit_lines(&message, width) {
+						eprintln!("{line}");
+					}
 				}
 			}
 		}

@@ -150,6 +150,28 @@ pub fn plain_stdout_context(color: Switch, no_color: bool) -> RenderContext {
 	.resolve()
 }
 
+/// Effective column width for stdout output using automatic capability rules.
+pub fn stdout_columns() -> usize { plain_stdout_context(Switch::Auto, false).width }
+
+/// Effective column width for stderr output (logs, progress, prompts).
+/// Mirrors stdout detection: interactive terminals report their real width;
+/// pipes/files use the stable default width.
+pub fn stderr_columns() -> usize {
+	use std::io::{IsTerminal, stderr};
+	let is_tty = stderr().is_terminal();
+	let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+		.iter()
+		.find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()));
+	let width = is_tty.then(rust_apt::util::terminal_width);
+	progress_plain_context(
+		is_tty,
+		std::env::var("TERM").ok(),
+		locale,
+		width,
+	)
+	.width
+}
+
 pub fn is_dumb_terminal(term: Option<&str>) -> bool {
 	term.is_some_and(|value| value.eq_ignore_ascii_case("dumb"))
 }

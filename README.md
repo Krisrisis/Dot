@@ -1,12 +1,12 @@
 # dot（小不点）
 
-> 基于 [Nala](https://gitlab.com/volian/nala) 的 APT 包管理器前端，为 Debian / Ubuntu 系发行版提供更清晰、更快速、更可追溯的包管理体验。
+> 面向 Debian / Ubuntu 系发行版的独立包管理器，兼容现有软件包与仓库格式，提供更清晰、更快速、更可追溯的包管理体验。
 
-**dot**（中文名“小不点”）是 [Nala](https://gitlab.com/volian/nala)（GPL-3.0）的衍生分支。dot 是 `libapt-pkg` 的命令行前端，基于 [`rust-apt`](https://gitlab.com/volian/rust-apt) 用 Rust 编写。它保持了 APT 的包管理语义，同时让包操作在提交更改前更易于检查；Rust 实现还提供结构化的命令解析器、类型化配置、便于 JSON 处理的内部模型，以及面向高信息量工作流的终端 UI。
+**dot**（中文名“小不点”）是一个使用 Rust 编写的独立包管理器，面向 Debian / Ubuntu 系发行版。它兼容 Debian 软件包与仓库格式，继续以系统可识别的 dpkg 格式读写包状态库，并在保持与现有系统工具链互操作的同时，让包操作在提交更改前更易于检查；Rust 实现还提供结构化的命令解析器、类型化配置、便于 JSON 处理的模型，以及面向高信息量工作流的终端 UI。
 
 ## 项目状态
 
-dot 源自 Nala 的 Rust 实现，活跃的应用代码位于 `src/`。原始 Python 实现及其 Poetry 元数据、旧翻译文件、RST 文档与截图归档在上游 [Nala 仓库](https://gitlab.com/volian/nala)，不属于本公开源码树。
+dot 源自 [Nala](https://gitlab.com/volian/nala)（GPL-3.0）的 Rust 实现，并持续演进为独立的包管理工具；活跃的应用代码位于 `src/`。原始 Python 实现及其 Poetry 元数据、旧翻译文件、RST 文档与截图归档在上游 [Nala 仓库](https://gitlab.com/volian/nala)，不属于本公开源码树。
 
 ## 特性
 
@@ -209,11 +209,11 @@ Rust 构建脚本通过 `clap_mangen` 从 clap 解析器生成 manpage，使命�
 
 ## 许可证
 
-本项目基于 Nala，遵循 [GPL-3.0-only](LICENSE)。
+本项目源自 Nala，遵循 [GPL-3.0-only](LICENSE)。
 
 原 Nala 项目版权归其作者所有；dot 的修改部分同样以 GPL-3.0 发布。
 
 ## 致谢
 
-- [Nala](https://gitlab.com/volian/nala) —— 本项目的上游基础
+- [Nala](https://gitlab.com/volian/nala) —— 本项目的实现起点与设计参考
 - 所有 Nala 贡献者与翻译者

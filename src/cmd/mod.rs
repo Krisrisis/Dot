@@ -14,6 +14,22 @@ define_modules!(
 pub(crate) use tree::transaction_dependency_lines;
 pub(crate) use update::{report_upgradable, run_update};
 
+fn broken_package_lines(broken: &str, width: usize) -> Vec<String> {
+	crate::render::text::fit_lines(broken, width)
+		.into_iter()
+		.map(|line| color::color!(Theme::Error, line))
+		.collect()
+}
+
+/// Prints a solver "broken package" block in the Error theme, fitted to the
+/// current stderr width (multi-line indentation is preserved per line).
+pub(crate) fn print_broken_package(broken: &str) {
+	let width = crate::render::capability::stderr_columns();
+	for line in broken_package_lines(broken, width) {
+		eprintln!("{line}");
+	}
+}
+
 pub mod install;
 mod setup;
 pub mod traits;
@@ -33,7 +49,7 @@ use traits::ShowFormat;
 pub use upgrade::{apt_hook_with_pkgs, run_scripts};
 
 use crate::cli::commands::Moo;
-use crate::config::{Config, color, keys};
+use crate::config::{Config, Theme, color, keys};
 pub use crate::libdot::Operation;
 use crate::render::capability::{RenderContext, plain_stdout_context};
 use crate::render::frame::BoxFrame;
@@ -708,5 +724,16 @@ mod tests {
 			assert!(show.iter().all(|line| display_width(line) <= width));
 			assert!(list.iter().all(|line| display_width(line) <= width));
 		}
+	}
+
+	#[test]
+	fn broken_package_lines_use_error_theme_and_fit_width() {
+		use crate::config::color::{Color, ThemePalette, setup_color};
+		setup_color(Color::new(Switch::Always, ThemePalette::default()));
+		let lines = broken_package_lines(" pkg :\n  Depends: missing-dependency (>= 1.0)", 18);
+		setup_color(Color::default());
+		assert!(lines.iter().all(|line| line.contains("\x1b[")));
+		assert!(lines.iter().all(|line| display_width(line) <= 18));
+		assert!(lines[0].contains("pkg"));
 	}
 }

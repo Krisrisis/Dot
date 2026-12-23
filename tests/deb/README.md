@@ -1,8 +1,9 @@
 # Debian integration tests
 
-These tests run the built dot binary against real APT and dpkg state in a
-disposable Debian Sid environment. Package fixtures use ordinary `DEBIAN/`
-directories under `packages/` and are built into temporary `.deb` files.
+These tests run the built dot binary against real system package state and
+repository fixtures in a disposable Debian Sid environment. Package fixtures
+use ordinary `DEBIAN/` directories under `packages/` and are built into
+temporary `.deb` files.
 
 - `run` checks text/JSON package and global policy against an installed-only
   status database, then checks that APT and dot reject unsatisfiable dependency

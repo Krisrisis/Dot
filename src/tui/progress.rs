@@ -134,6 +134,7 @@ fn render_progress_view_titled(
 		return;
 	}
 	area.width = area.width.min(MAX_VIEW_WIDTH);
+	let title = truncate_with_ellipsis(title, usize::from(area.width.saturating_sub(4)));
 	let block = Block::bordered()
 		.border_type(BorderType::Rounded)
 		.padding(Padding::horizontal(1))
@@ -160,11 +161,32 @@ fn build_progress_lines(
 		ProgressView::Download { .. } => t!("progress-last-completed"),
 		_ => t!("progress-status"),
 	};
-	lines.push(message_line(config, state.message(), &default_label));
+	lines.push(fit_progress_line(
+		message_line(config, state.message(), &default_label),
+		width,
+	));
 	lines.push(bar_line(config, state, width));
 	append_info_lines(config, state, width, &mut lines);
 	append_mirror_lines(config, state, width, &mut lines);
 	lines
+}
+
+fn fit_progress_line(line: Line<'static>, max_width: usize) -> Line<'static> {
+	if line.width() <= max_width {
+		return line;
+	}
+	let plain = line
+		.spans
+		.iter()
+		.map(|span| span.content.as_ref())
+		.collect::<String>();
+	let fitted = truncate_with_ellipsis(&plain, max_width.max(1));
+	let style = line
+		.spans
+		.first()
+		.map(|span| span.style)
+		.unwrap_or_default();
+	Line::from(Span::styled(fitted, style))
 }
 
 fn message_line(

@@ -1,3 +1,20 @@
+dot (0.20.4) unstable; urgency=medium
+
+  ETA estimation is more accurate and uses wall-clock time so the countdown
+  keeps moving during brief stalls, including package-list updates.
+
+  All output now fits the current terminal width: help text wraps, and
+  prompts, logs, errors and progress views truncate with an ellipsis on narrow
+  terminals. Help output and dependency-block diagnostics follow the theme
+  colours and honour --color/NO_COLOR.
+
+  dot fetch detects the user's region from locale settings, only probes
+  regional mirrors, and falls back to the global mirror list when the region
+  has no mirrors. README and package descriptions now describe dot as an
+  independent package manager.
+
+ -- Blake Lee <blake@volian.org>  Wed, 23 Dec 2026 10:00:00 +0800
+
 dot (0.20.3) unstable; urgency=medium
 
   A read-only .deb content layer now inspects control metadata, conffiles,

@@ -67,7 +67,7 @@ impl HistoryEntry {
 			debug!("Broken Count: {}", cache.depcache().broken_count());
 			for pkg in cache.iter() {
 				if let Some(broken) = show_broken_pkg(&cache, &pkg, false) {
-					eprintln!("{broken}");
+					crate::cmd::print_broken_package(&broken);
 				}
 			}
 			bail!(err);

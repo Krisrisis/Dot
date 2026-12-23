@@ -15,7 +15,11 @@ macro_rules! dprog {
 		if $config.debug() {
 			let output = std::fmt::format(std::format_args!($($arg)*));
 			if $progress.hidden() {
-				eprintln!("DEBUG({}): {output}", $context);
+				let line = format!("DEBUG({}): {output}", $context);
+				let width = crate::render::capability::stderr_columns();
+				for line in crate::render::text::fit_lines(&line, width) {
+					eprintln!("{line}");
+				}
 			} else {
 				$progress.print(&format!("DEBUG({}): {output}", $context))?;
 			}

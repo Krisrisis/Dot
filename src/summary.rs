@@ -372,7 +372,7 @@ fn check_protected(config: &Config, pkgs: &[Package<'_>]) -> Result<()> {
 	}
 
 	warn!("{}", t!("summary-protected"));
-	eprintln!(
+	let protected_line = format!(
 		"  {}",
 		protected
 			.iter()
@@ -380,6 +380,10 @@ fn check_protected(config: &Config, pkgs: &[Package<'_>]) -> Result<()> {
 			.collect::<Vec<_>>()
 			.join(", ")
 	);
+	let width = crate::render::capability::stderr_columns();
+	for line in crate::render::text::fit_lines(&protected_line, width) {
+		eprintln!("{line}");
+	}
 
 	if config.get_bool(keys::REMOVE_ESSENTIAL, false)
 		|| config.apt.bool("APT::Get::allow-remove-essential", false)
@@ -891,6 +895,23 @@ mod tests {
 			"summary/full_wide_120_unicode.txt",
 			&format!("{}\n", wide.join("\n")),
 		);
+
+		for extra_width in [60, 200] {
+			let ctx = summary_context(true, extra_width);
+			let lines = render_summary_document(
+				&sets,
+				&config,
+				&ctx,
+				false,
+				3_000_000,
+				SummaryDisk::Required(4_000_000),
+				normal_review(),
+			);
+			assert!(lines.iter().all(|line| display_width(line) <= extra_width));
+			assert!(lines[0].contains("Reviewing Changes"));
+			assert!(lines.iter().any(|line| line.contains("Summary")));
+			assert!(lines.iter().any(|line| line.contains("Upgrade (2)")));
+		}
 	}
 
 	#[test]

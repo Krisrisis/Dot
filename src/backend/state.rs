@@ -72,6 +72,60 @@ pub fn read_extended_states(path: &Path) -> Result<Vec<ExtendedState>> {
 	Ok(parse_extended_states(&text))
 }
 
+fn format_fields(fields: &IndexMap<String, String>) -> String {
+	let mut out = String::new();
+	for (key, value) in fields {
+		let mut lines = value.lines();
+		let first = lines.next().unwrap_or("");
+		if first.is_empty() {
+			out.push_str(&format!("{key}:\n"));
+		} else {
+			out.push_str(&format!("{key}: {first}\n"));
+		}
+		for line in lines {
+			if line.is_empty() {
+				out.push_str(" .\n");
+			} else {
+				out.push_str(&format!(" {line}\n"));
+			}
+		}
+	}
+	out.push('\n');
+	out
+}
+
+/// Serializes installed package records in dpkg status format. This is a pure
+/// helper for the future native writer; actual writes still go through dpkg.
+pub fn format_status(packages: &[InstalledPackage]) -> String {
+	let mut out = String::new();
+	for package in packages {
+		let mut fields = package.fields.clone();
+		fields.insert("Package".to_string(), package.package.clone());
+		fields.insert("Version".to_string(), package.version.as_str().to_string());
+		fields.insert("Architecture".to_string(), package.architecture.clone());
+		fields.insert("Status".to_string(), package.status.clone());
+		out.push_str(&format_fields(&fields));
+	}
+	out
+}
+
+/// Serializes extended_states records in dpkg extended_states format.
+pub fn format_extended_states(states: &[ExtendedState]) -> String {
+	let mut out = String::new();
+	for state in states {
+		let mut fields = state.fields.clone();
+		fields.insert("Package".to_string(), state.package.clone());
+		fields.insert("Architecture".to_string(), state.architecture.clone());
+		if state.auto_installed {
+			fields.insert("Auto-Installed".to_string(), "1".to_string());
+		} else {
+			fields.shift_remove("Auto-Installed");
+		}
+		out.push_str(&format_fields(&fields));
+	}
+	out
+}
+
 /// Boundary for writing the dpkg-format status database. In the 0.20.x line
 /// dpkg remains the only writer; the interface exists so a native writer can
 /// be added later without changing callers.
@@ -260,6 +314,31 @@ mod tests {
 		expected_auto.sort();
 		actual_auto.sort();
 		assert_eq!(actual_auto, expected_auto);
+	}
+
+	#[test]
+	fn status_and_extended_states_serialization_round_trips() {
+		let status_text = "Package: bash\nStatus: install ok installed\nArchitecture: \
+		                    amd64\nVersion: 5.2-2\nDescription: GNU shell\n First line.\n .\n \
+		                    Second paragraph.\n\n";
+		let packages = parse_status(status_text);
+		let formatted = format_status(&packages);
+		let reparsed = parse_status(&formatted);
+		assert_eq!(reparsed.len(), 1);
+		assert_eq!(reparsed[0].package, "bash");
+		assert_eq!(reparsed[0].version.as_str(), "5.2-2");
+		assert_eq!(reparsed[0].architecture, "amd64");
+		assert_eq!(reparsed[0].status, "install ok installed");
+		assert!(reparsed[0].fields["Description"].contains("Second paragraph."));
+
+		let extended = parse_extended_states(
+			"Package: auto\nArchitecture: amd64\nAuto-Installed: 1\n\nPackage: manual\nArchitecture: all\n",
+		);
+		let formatted = format_extended_states(&extended);
+		let reparsed = parse_extended_states(&formatted);
+		assert_eq!(reparsed.len(), 2);
+		assert!(reparsed[0].auto_installed);
+		assert!(!reparsed[1].auto_installed);
 	}
 
 	#[test]

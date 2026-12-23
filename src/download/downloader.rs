@@ -72,14 +72,17 @@ pub async fn download(config: &Config) -> Result<()> {
 		println!("{line}");
 	}
 	for uri in finished {
-		println!(
+		let line = format!(
 			"  {}",
 			t!(
 				"download-written",
 				"package" => color::primary!(&uri.filename),
 				"path" => color::primary!(&uri.archive.to_string_lossy())
 			)
-		)
+		);
+		for fitted in crate::render::text::fit_lines(&line, ctx.width) {
+			println!("{fitted}");
+		}
 	}
 
 	Ok(())
@@ -95,7 +98,10 @@ pub fn untrusted_error(config: &Config, untrusted: Vec<String>) -> Result<()> {
 		return Ok(());
 	}
 	warn!("{}", t!("download-auth-warning"));
-	eprintln!("  {}", untrusted.join(", "));
+	let width = crate::render::capability::stderr_columns();
+	for line in crate::render::text::fit_lines(&format!("  {}", untrusted.join(", ")), width) {
+		eprintln!("{line}");
+	}
 
 	if !config.allow_unauthenticated() {
 		bail!(

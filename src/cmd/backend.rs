@@ -324,7 +324,10 @@ pub fn render_backend_report(report: &BackendReport, ctx: &RenderContext) -> Vec
 	}
 	lines.extend(table.render());
 	for error in &report.errors {
-		lines.push(format!("  {error}"));
+		lines.extend(crate::render::text::fit_lines(
+			&format!("  {error}"),
+			ctx.width,
+		));
 	}
 	lines
 }

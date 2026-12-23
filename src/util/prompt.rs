@@ -3,6 +3,7 @@ use std::io::Write;
 use anyhow::{Result, bail};
 
 use crate::config::{Config, keys};
+use crate::render::text::{display_width, truncate_with_ellipsis};
 use crate::t;
 
 /// Ask the user for confirmation, honoring configured prompt defaults.
@@ -26,7 +27,12 @@ pub fn confirm_with_default(config: &Config, msg: &str, default_yes: bool) -> Re
 
 	let keys = confirmation_keys(&t!("prompt-choice"));
 	let choice = confirmation_choice(keys, default_yes);
-	print!("{msg} {choice} ");
+	let width = crate::render::capability::plain_stdout_context(
+		crate::config::Switch::Auto,
+		false,
+	)
+	.width;
+	print!("{}", prompt_line(msg, &choice, width));
 	std::io::stdout().flush()?;
 
 	let mut response = String::new();
@@ -36,6 +42,13 @@ pub fn confirm_with_default(config: &Config, msg: &str, default_yes: bool) -> Re
 
 	response_answer(&response, default_yes, keys)
 		.ok_or_else(|| anyhow::anyhow!(t!("prompt-invalid", "response" => response.trim())))
+}
+
+fn prompt_line(msg: &str, choice: &str, width: usize) -> String {
+	let suffix = format!(" {choice} ");
+	let msg_width = width.saturating_sub(display_width(&suffix)).max(1);
+	let fitted = truncate_with_ellipsis(msg, msg_width);
+	format!("{fitted}{suffix}")
 }
 
 pub(crate) fn confirmation_keys(choice: &str) -> (char, char) {
@@ -149,6 +162,14 @@ mod tests {
 			assert_eq!(response_answer("", false, keys), Some(false));
 			assert_eq!(response_answer("wat", true, keys), None);
 		}
+	}
+
+	#[test]
+	fn prompt_line_fits_narrow_terminal_and_keeps_choice() {
+		let line = super::prompt_line("A very long confirmation question that will overflow", "[Y/n]", 24);
+		assert!(crate::render::text::display_width(&line) <= 24);
+		assert!(line.contains("..."));
+		assert!(line.ends_with("[Y/n] "));
 	}
 
 	#[test]

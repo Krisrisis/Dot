@@ -91,7 +91,7 @@ Depends:
   apt,
 Built-Using: ${cargo:Built-Using}
 Static-Built-Using: ${cargo:Static-Built-Using}
-Description: Commandline frontend for the APT package manager
- dot is a frontend for the APT package manager. It keeps APT's package
- semantics while presenting package operations in a clearer, more inspectable
- format before changes are committed.
+Description: Independent package manager for Debian/Ubuntu systems
+ dot is an independent package manager for Debian/Ubuntu systems. It is
+ compatible with Debian package and repository formats and keeps package
+ operations clear, fast and inspectable before changes are committed.

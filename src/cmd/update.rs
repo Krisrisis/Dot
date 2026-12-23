@@ -1,4 +1,5 @@
 use std::io::{IsTerminal, stdin, stdout};
+use std::time::Duration;
 
 use anyhow::Result;
 use rust_apt::progress::{AcquireProgress, DynAcquireProgress, ReleaseInfoChanges};
@@ -105,37 +106,57 @@ pub(crate) async fn run_update(config: &Config, slot: Option<StepSlot>) -> Resul
 	let task = tokio::task::spawn_blocking(move || update_thread(acquire));
 	let mut messages: Vec<String> = Vec::new();
 	let ctx = plain_stdout_context(config.color_mode(), false);
+	let mut tick = tokio::time::interval(Duration::from_millis(200));
+	tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+	let mut rendered_elapsed: Option<u64> = None;
 
-	while let Some(msg) = rx.recv().await {
-		match msg {
-			Message::UpdatePosition((total, current)) => {
-				progress.set_length(total);
-				progress.set_position(current);
-			},
-			Message::Print(msg) => {
-				push_update_message(&mut messages, &mut progress, msg)?;
-			},
-			Message::Fetched((msg, file_size)) => {
-				let line = if file_size > 0 {
-					format!("{msg} [{}]", progress.unit_str(file_size))
-				} else {
-					msg
+	loop {
+		tokio::select! {
+			msg = rx.recv() => {
+				let Some(msg) = msg else {
+					break;
 				};
-				push_update_message(&mut messages, &mut progress, line)?;
-			},
-			Message::Messages(msgs) => {
-				let mut iter = msgs.into_iter();
-				// First string is the header when APT has active work.
-				if let Some(header) = iter.next() {
-					progress.set_message(ProgressMessage::new(header, iter.collect()).regular());
+				match msg {
+					Message::UpdatePosition((total, current)) => {
+						progress.set_length(total);
+						progress.set_position(current);
+					},
+					Message::Print(msg) => {
+						push_update_message(&mut messages, &mut progress, msg, ctx.width)?;
+					},
+					Message::Fetched((msg, file_size)) => {
+						let line = if file_size > 0 {
+							format!("{msg} [{}]", progress.unit_str(file_size))
+						} else {
+							msg
+						};
+						push_update_message(&mut messages, &mut progress, line, ctx.width)?;
+					},
+					Message::Messages(msgs) => {
+						let mut iter = msgs.into_iter();
+						// First string is the header when APT has active work.
+						if let Some(header) = iter.next() {
+							progress.set_message(ProgressMessage::new(header, iter.collect()).regular());
+						}
+						progress.render()?;
+					},
+					Message::ReleaseInfoChanges { info, reply } => {
+						let decision = release_info_decision(config, &mut progress, &info)
+							.inspect_err(|err| crate::error!("{err}"))
+							.unwrap_or(false);
+						let _ = reply.send(decision);
+					},
 				}
-				progress.render()?;
 			},
-			Message::ReleaseInfoChanges { info, reply } => {
-				let decision = release_info_decision(config, &mut progress, &info)
-					.inspect_err(|err| crate::error!("{err}"))
-					.unwrap_or(false);
-				let _ = reply.send(decision);
+			_ = tick.tick() => {
+				// Wall-clock driven redraw: a stalled transfer keeps its ETA
+				// countdown moving even while no progress messages arrive.
+				progress.sample();
+				let elapsed = progress.elapsed();
+				if rendered_elapsed != Some(elapsed) {
+					progress.render()?;
+					rendered_elapsed = Some(elapsed);
+				}
 			},
 		}
 
@@ -150,13 +171,15 @@ pub(crate) async fn run_update(config: &Config, slot: Option<StepSlot>) -> Resul
 
 	progress.clean_up()?;
 
-	task.await??;
-
+	let update_result = task.await?;
+	// Keep the collected No Change/Updated/Error lines (including Fetched
+	// items) visible even when the update itself reports a failure.
 	if !messages.is_empty() {
 		for line in render_update_message_box(&messages, &ctx) {
 			println!("{line}");
 		}
 	}
+	update_result?;
 	println!("{}", color::highlight!(&progress.finished_string()));
 
 	cache_with_policy(&[])
@@ -168,9 +191,10 @@ fn push_update_message(
 	messages: &mut Vec<String>,
 	progress: &mut Progress<'_>,
 	line: String,
+	width: usize,
 ) -> Result<()> {
 	let plain = strip_ansi(&line);
-	let short = truncate_with_ellipsis(plain.trim(), 76);
+	let short = truncate_with_ellipsis(plain.trim(), width.saturating_sub(4).max(1));
 	progress.set_message(ProgressMessage::new(short, Vec::new()).regular());
 	progress.render()?;
 	messages.push(line);
@@ -627,7 +651,7 @@ mod tests {
 			"No Change: http://example.invalid/".to_string() + &"very-long/".repeat(30),
 			"这是一条很长的更新错误消息".repeat(10),
 		];
-		for width in [1, 2, 5, 6, 10, 20, 39, 40, 80, 120] {
+		for width in [1, 2, 5, 6, 10, 20, 39, 40, 60, 80, 120, 200] {
 			let ctx = update_context(true, width);
 			let box_lines = render_update_message_box(&messages, &ctx);
 			let table =

@@ -1,5 +1,5 @@
 ╭─  🔧 (5 / 6) : Installing Packages  ─╮
-│ Status: Configuring dot-progress-ver │
+│ Status: Configuring dot-progress-... │
 │ [██████████░░░░░░░░░░░░░] 43% 43/100 │
 │ Package: dot-p... Elapsed: 7s        │
 ╰──────────────────────────────────────╯

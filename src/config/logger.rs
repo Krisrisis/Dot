@@ -141,13 +141,17 @@ impl Logger {
 			return;
 		}
 
-		let line = format!("{} {msg}", level.label());
-		writeln!(
-			self.0.out,
-			"{}",
-			color::color_str_with_target(level.as_theme(), line, Target::Stderr)
-		)
-		.unwrap();
+		let plain = format!("{} {msg}", level.label());
+		let width = crate::render::capability::stderr_columns();
+		for line in plain.lines() {
+			let fitted = crate::render::text::truncate_with_ellipsis(line, width.max(1));
+			writeln!(
+				self.0.out,
+				"{}",
+				color::color_str_with_target(level.as_theme(), fitted, Target::Stderr)
+			)
+			.unwrap();
+		}
 	}
 
 	pub fn level(&self) -> Level { self.0.level }

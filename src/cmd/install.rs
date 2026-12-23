@@ -42,10 +42,11 @@ pub async fn split_local(config: &Config) -> Result<(Vec<String>, Vec<DebFile>)>
 
 		for uri in downloader.run(config, true).await? {
 			if config.verbose() {
-				println!(
-					"{}",
-					t!("install-downloaded", "path" => format!("{:?}", uri.archive))
-				)
+				let line = t!("install-downloaded", "path" => format!("{:?}", uri.archive));
+				let width = crate::render::capability::stdout_columns();
+				for fitted in crate::render::text::fit_lines(&line, width) {
+					println!("{fitted}");
+				}
 			}
 			deb_files.push(DebFile::new(uri.archive.to_string_lossy().into()).await?);
 		}
@@ -111,7 +112,7 @@ pub async fn mark_cli_pkgs(
 		debug!("Broken Count: {}", cache.depcache().broken_count());
 		for pkg in cache.iter() {
 			if let Some(broken) = show_broken_pkg(&cache, &pkg, false) {
-				eprintln!("{broken}");
+				crate::cmd::print_broken_package(&broken);
 			};
 		}
 		bail!(err);

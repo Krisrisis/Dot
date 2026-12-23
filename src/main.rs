@@ -50,13 +50,19 @@ fn main() -> ExitCode {
 		Ok(conf) => conf,
 		Err(err) => {
 			use crate::config::color::{Color, Target, ThemePalette};
-			use crate::config::{Switch, Theme};
-			let label = Color::new(Switch::Auto, ThemePalette::default()).color_with_target(
-				Theme::Error,
-				t!("log-error"),
-				Target::Stderr,
+			use crate::config::Theme;
+			let width = crate::render::capability::stderr_columns();
+			let plain = format!("{} {err:?}", t!("log-error"));
+			let color = Color::new(
+				crate::render::help::color_mode(),
+				ThemePalette::default(),
 			);
-			eprintln!("{label} {err:?}");
+			for fitted in crate::render::text::fit_lines(&plain, width) {
+				eprintln!(
+					"{}",
+					color.color_with_target(Theme::Error, fitted, Target::Stderr)
+				);
+			}
 			return ExitCode::FAILURE;
 		},
 	};

@@ -1,3 +1,19 @@
+dot (0.20.4) unstable; urgency=medium
+
+  * Improve ETA estimation with an interpolated sliding window; wall-clock
+    countdown continues during brief stalls, including update progress.
+  * Fit all output to the terminal width: help text wraps, while logs,
+    prompts, errors and progress frames truncate with an ellipsis; narrow and
+    wide terminals are handled without overflow.
+  * Restrict dot fetch speed probing to the locale-detected region and retry
+    the global mirror list when that region has no mirrors.
+  * Complete theme colouring for help output and dependency-block diagnostics,
+    honouring --color / NO_COLOR rules.
+  * Update README and package descriptions to present dot as an independent
+    package manager.
+
+ -- Blake Lee <blake@volian.org>  Wed, 23 Dec 2026 10:00:00 +0800
+
 dot (0.20.3) unstable; urgency=medium
 
   * Add read-only .deb package content inspection: control metadata,

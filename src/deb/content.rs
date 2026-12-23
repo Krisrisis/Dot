@@ -6,7 +6,7 @@
 //! files or executing any script.
 #![allow(dead_code)]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufReader, Cursor};
 
@@ -44,6 +44,7 @@ pub struct DebContent {
 	pub control: HashMap<String, String>,
 	pub conffiles: Vec<String>,
 	pub maintainer_scripts: IndexMap<String, String>,
+	pub md5sums: BTreeMap<String, String>,
 	pub entries: Vec<ContentEntry>,
 	pub control_member: Option<String>,
 	pub data_member: Option<String>,
@@ -59,13 +60,14 @@ impl DebContent {
 		let control_tar = decompress_if_needed(&control_member, control_bytes).await?;
 		let data_tar = decompress_if_needed(&data_member, data_bytes).await?;
 
-		let (control, conffiles, maintainer_scripts) = parse_control_tar(&control_tar)?;
+		let (control, conffiles, maintainer_scripts, md5sums) = parse_control_tar(&control_tar)?;
 		let entries = parse_data_tar(&data_tar)?;
 
 		Ok(Self {
 			control,
 			conffiles,
 			maintainer_scripts,
+			md5sums,
 			entries,
 			control_member: Some(control_member),
 			data_member: Some(data_member),
@@ -130,10 +132,18 @@ async fn decompress_if_needed(name: &str, bytes: Vec<u8>) -> Result<Vec<u8>> {
 	}
 }
 
-fn parse_control_tar(data: &[u8]) -> Result<(HashMap<String, String>, Vec<String>, IndexMap<String, String>)> {
+fn parse_control_tar(
+	data: &[u8],
+) -> Result<(
+	HashMap<String, String>,
+	Vec<String>,
+	IndexMap<String, String>,
+	BTreeMap<String, String>,
+)> {
 	let mut control = HashMap::new();
 	let mut conffiles = Vec::new();
 	let mut scripts = IndexMap::new();
+	let mut md5sums = BTreeMap::new();
 	let mut tar = Tarchive::new(Cursor::new(data));
 
 	for file in tar.entries()? {
@@ -156,6 +166,18 @@ fn parse_control_tar(data: &[u8]) -> Result<(HashMap<String, String>, Vec<String
 					.map(|line| line.to_string())
 					.collect::<Vec<String>>();
 			},
+			"md5sums" => {
+				let text = entry.read_string()?;
+				for line in text.lines() {
+					let mut parts = line.split_whitespace();
+					let (Some(hash), Some(path)) = (parts.next(), parts.next()) else {
+						continue;
+					};
+					if hash.len() == 32 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+						md5sums.insert(normalize_path(path), hash.to_ascii_lowercase());
+					}
+				}
+			},
 			name if MAINTAINER_SCRIPTS.contains(&name) => {
 				let bytes = entry.read_vec()?;
 				scripts.insert(name.to_string(), String::from_utf8_lossy(&bytes).into_owned());
@@ -164,7 +186,7 @@ fn parse_control_tar(data: &[u8]) -> Result<(HashMap<String, String>, Vec<String
 		}
 	}
 
-	Ok((control, conffiles, scripts))
+	Ok((control, conffiles, scripts, md5sums))
 }
 
 fn parse_data_tar(data: &[u8]) -> Result<Vec<ContentEntry>> {
@@ -258,6 +280,11 @@ mod tests {
 			),
 			("./postinst", b"#!/bin/sh\necho installed\n", EntryType::Regular),
 			("./prerm", b"#!/bin/sh\necho removed\n", EntryType::Regular),
+			(
+				"./md5sums",
+				b"9d7183f16acce70658f686ae7f1a4d20  usr/bin/demo\n",
+				EntryType::Regular,
+			),
 		]);
 		let data_tar = tar_with(&[
 			("./usr/", b"", EntryType::Directory),
@@ -298,6 +325,10 @@ mod tests {
 		assert!(content.maintainer_scripts["postinst"].contains("echo installed"));
 		assert!(content.maintainer_scripts.contains_key("prerm"));
 		assert!(!content.maintainer_scripts.contains_key("preinst"));
+		assert_eq!(
+			content.md5sums.get("usr/bin/demo").map(String::as_str),
+			Some("9d7183f16acce70658f686ae7f1a4d20")
+		);
 		assert_eq!(content.files(), vec!["usr/bin/demo"]);
 		assert!(content.paths().contains(&"usr/bin/demo-link"));
 		let link = content

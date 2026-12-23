@@ -442,26 +442,44 @@ impl ProgressState {
 		(self.transferred as f64 / elapsed).ceil() as u64
 	}
 
-	/// Recent transfer speed over the sliding window. Returns `None` until at
-	/// least two samples span a positive amount of time, so callers fall back
-	/// to the lifetime average only at the very start of a transfer.
+	/// Recent transfer speed over the trailing sliding window. When a gap
+	/// crosses the window edge (for example during a brief stall) the byte
+	/// count at the edge is linearly interpolated between the surrounding
+	/// samples so a single long gap does not stretch the estimate over the
+	/// whole gap. Returns `None` until at least two samples span a positive
+	/// amount of time.
 	fn window_rate(&self) -> Option<u64> {
 		let &(last_elapsed, last_bytes) = self.rate_samples.back()?;
-		let cutoff = last_elapsed - RATE_WINDOW_SECS;
-		let mut base = *self.rate_samples.front()?;
-		for &sample in &self.rate_samples {
-			if sample.0 <= cutoff {
-				base = sample;
-			} else {
-				break;
-			}
+		let &(first_elapsed, first_bytes) = self.rate_samples.front()?;
+		if last_elapsed <= first_elapsed {
+			return None;
 		}
-		let elapsed = last_elapsed - base.0;
+		let cutoff = last_elapsed - RATE_WINDOW_SECS;
+		let (base_elapsed, base_bytes) = if first_elapsed >= cutoff {
+			(first_elapsed as f64, first_bytes as f64)
+		} else {
+			let mut previous = (first_elapsed, first_bytes);
+			let mut interpolated = (cutoff, first_bytes as f64);
+			for &(elapsed, bytes) in &self.rate_samples {
+				if elapsed > cutoff {
+					if elapsed > previous.0 {
+						let fraction = ((cutoff - previous.0) / (elapsed - previous.0)).clamp(0.0, 1.0);
+						let bytes_at_edge = previous.1 as f64
+							+ (bytes as f64 - previous.1 as f64) * fraction;
+						interpolated = (cutoff, bytes_at_edge);
+					}
+					break;
+				}
+				previous = (elapsed, bytes);
+			}
+			interpolated
+		};
+		let elapsed = last_elapsed - base_elapsed;
 		if elapsed <= 0.0 {
 			return None;
 		}
-		let bytes = last_bytes.saturating_sub(base.1);
-		Some((bytes as f64 / elapsed).ceil() as u64)
+		let bytes = (last_bytes as f64 - base_bytes).max(0.0);
+		Some((bytes / elapsed).ceil() as u64)
 	}
 
 	pub(crate) fn eta(&self) -> Option<u64> {
@@ -746,7 +764,9 @@ impl PlainProgress {
 		}
 
 		let _ = self.clear_frame();
-		eprintln!("{msg}");
+		for line in crate::render::text::fit_lines(msg, self.width) {
+			eprintln!("{line}");
+		}
 	}
 
 	fn render(&mut self, state: &ProgressState) -> Result<()> {
@@ -1330,6 +1350,30 @@ mod tests {
 	}
 
 	#[test]
+	fn progress_views_fit_required_widths_and_keep_all_content() {
+		for width in [40, 60, 120, 200] {
+			let state = download_state(2, standard_mirrors(), 33 * MIB, 19 * MIB, 3.0);
+			let plain = plain_frame(&state, width, GlyphSet::Unicode);
+			assert!(plain.iter().all(|line| display_width(line) <= width));
+			let joined = plain.join("\n");
+			for expected in ["Downloading Packages", "Packages:", "Elapsed:", "57%"] {
+				assert!(joined.contains(expected), "missing {expected} at width {width}");
+			}
+
+			let tui = render_tui(&state, width as u16);
+			let tui_limit = width.min(80);
+			assert!(
+				tui.iter().all(|line| display_width(line) <= tui_limit),
+				"tui overflow at width {width}"
+			);
+			let joined = tui.join("\n");
+			for expected in ["Downloading Packages", "Packages:", "Remaining:", "Elapsed:", "57%"] {
+				assert!(joined.contains(expected), "missing tui {expected} at width {width}");
+			}
+		}
+	}
+
+	#[test]
 	fn plain_progress_frames_snapshot_all_states_and_widths() {
 		let mut zero = frozen_state(ProgressView::Update, 2 * MIB, 0, 2.0);
 		zero.set_step(ProgressStep::new(StepIcon::Update, 1, 6));
@@ -1581,6 +1625,20 @@ mod tests {
 		assert_eq!(state.rate_samples.len(), 2);
 		assert_eq!(state.rate_samples.back().unwrap().1, 500_000);
 		assert_eq!(state.rate(), 0);
+	}
+
+	#[test]
+	fn window_rate_interpolates_the_window_edge_across_a_gap() {
+		let mut state = frozen_state(ProgressView::Download { mirrors: 1 }, 0, 0, 0.0);
+		state.set_length(20_000_000);
+		// Burst, then a long stall sample, then 500 kB in the last 0.5 s.
+		advance(&mut state, 1.0, 10_000_000, 20_000_000);
+		state.frozen_elapsed = Some(Duration::from_secs_f64(10.5));
+		state.sample_now();
+		advance(&mut state, 11.0, 500_000, 20_000_000);
+		// Nothing moved between 1.0 and 10.5, so the trailing 5 s window has
+		// 500 kB / 5 s = 100 kB/s; a whole-gap average would be 50 kB/s.
+		assert_eq!(state.rate(), 100_000);
 	}
 
 	#[test]

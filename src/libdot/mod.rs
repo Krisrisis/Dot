@@ -124,14 +124,18 @@ impl<'a> PackageExt<'a> for Package<'a> {
 			)
 		);
 
+		let width = crate::render::capability::stdout_columns();
 		for target in &providers {
 			// If the version doesn't have a candidate no sense in showing it
 			if let Some(cand) = target.candidate() {
-				println!(
+				let line = format!(
 					"    {} {}",
 					color::primary!(target.fullname(true)),
 					color::ver!(cand.version()),
 				);
+				for fitted in crate::render::text::fit_lines(&line, width) {
+					println!("{fitted}");
+				}
 			}
 		}
 		bail!("{}", t!("pkg-virtual-one"))

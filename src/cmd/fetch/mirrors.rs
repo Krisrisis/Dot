@@ -7,7 +7,7 @@ use tokio::time::Duration;
 
 use super::{net, score};
 use crate::config::Config;
-use crate::{t, warn};
+use crate::{debug, t, warn};
 
 const DEBIAN_MIRRORS_URL: &str = "https://mirror-master.debian.org/status/Mirrors.masterlist";
 const UBUNTU_MIRRORS_URL: &str =
@@ -26,22 +26,23 @@ pub(super) async fn fetch_mirrors(
 		.timeout(Duration::from_secs(30))
 		.build()?;
 
-	let fetched = match distro {
-		"debian" => {
-			let arches = config.apt.get_architectures();
-			fetch_tagfile_mirrors(&client, DEBIAN_MIRRORS_URL, countries, |section| {
-				debian_url(section, &arches)
-			})
-			.await
-		},
-		"ubuntu" => fetch_ubuntu_mirrors(config, countries, &client).await,
-		"devuan" => fetch_tagfile_mirrors(&client, DEVUAN_MIRRORS_URL, countries, devuan_url).await,
-		_ => Ok(HashSet::new()),
-	};
+	let fetched = fetch_for_distro(config, &client, countries, distro).await;
 
 	match fetched {
 		Ok(mirrors) if !mirrors.is_empty() => Ok(mirrors),
-		Ok(_) => Ok(score::fallback_mirrors(distro).into_iter().collect()),
+		Ok(_) => {
+			if countries.is_some() {
+				// A region without mirrors falls back to the full global list
+				// rather than a tiny built-in subset.
+				debug!("fetch: no mirrors in the selected region; falling back to global list");
+				if let Ok(global) = fetch_for_distro(config, &client, &None, distro).await
+					&& !global.is_empty()
+				{
+					return Ok(global);
+				}
+			}
+			Ok(score::fallback_mirrors(distro).into_iter().collect())
+		},
 		Err(error) => {
 			// Fail over to a small built-in list of official mirrors instead of
 			// aborting `dot fetch` when the public list cannot be retrieved.
@@ -56,6 +57,28 @@ pub(super) async fn fetch_mirrors(
 		},
 	}
 }
+
+async fn fetch_for_distro(
+	config: &Config,
+	client: &Client,
+	countries: &Option<HashSet<String>>,
+	distro: &str,
+) -> Result<HashSet<String>> {
+	match distro {
+		"debian" => {
+			let arches = config.apt.get_architectures();
+			fetch_tagfile_mirrors(client, DEBIAN_MIRRORS_URL, countries, |section| {
+				debian_url(section, &arches)
+			})
+			.await
+		},
+		"ubuntu" => fetch_ubuntu_mirrors(config, countries, client).await,
+		"devuan" => fetch_tagfile_mirrors(client, DEVUAN_MIRRORS_URL, countries, devuan_url).await,
+		_ => Ok(HashSet::new()),
+	}
+}
+
+
 
 async fn fetch_ubuntu_mirrors(
 	config: &Config,
@@ -182,4 +205,43 @@ fn ubuntu_url(
 
 fn devuan_url(section: &TagSection) -> Option<String> {
 	Some(format!("http://{}/devuan", section.get("BaseURL")?.trim()))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn ubuntu_mirror(country: &str) -> serde_json::Value {
+		serde_json::json!({
+			"enabled": true,
+			"status": "Official",
+			"country_link": format!("/devel/ubuntu/countries/{country}"),
+			"https_base_url": format!("https://{}.mirror.example/ubuntu", country.to_ascii_lowercase()),
+		})
+	}
+
+	#[test]
+	fn ubuntu_mirror_filter_matches_region_and_global_fallback_inputs() {
+		let mirror = ubuntu_mirror("US");
+		let us = Some(HashSet::from(["US".to_string()]));
+		assert!(ubuntu_url(&us, false, &mirror).is_some());
+		let cn = Some(HashSet::from(["CN".to_string()]));
+		assert!(ubuntu_url(&cn, false, &mirror).is_none());
+		assert!(ubuntu_url(&None, false, &mirror).is_some());
+	}
+
+	#[test]
+	fn region_filter_selects_only_matching_countries_before_scoring() {
+		let us = Some(HashSet::from(["US".to_string()]));
+		let cn = Some(HashSet::from(["CN".to_string()]));
+		let mirrors = [ubuntu_mirror("US"), ubuntu_mirror("CN")];
+		let selected = mirrors
+			.iter()
+			.filter_map(|mirror| ubuntu_url(&us, false, mirror))
+			.collect::<Vec<_>>();
+		assert_eq!(selected.len(), 1);
+		assert!(selected[0].contains("us.mirror.example"));
+		assert!(ubuntu_url(&cn, false, &mirrors[0]).is_none());
+		assert!(ubuntu_url(&None, false, &mirrors[0]).is_some());
+	}
 }

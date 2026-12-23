@@ -210,6 +210,15 @@ pub fn truncate_with_ellipsis(input: &str, max_width: usize) -> String {
 	format!("{}...", take_width(plain, max_width - 3))
 }
 
+/// Fits each logical line to `width` display columns with an ASCII ellipsis.
+pub fn fit_lines(input: &str, width: usize) -> Vec<String> {
+	let width = width.max(1);
+	input
+		.lines()
+		.map(|line| truncate_with_ellipsis(line, width))
+		.collect()
+}
+
 /// Pads a single line to `width` display columns. ANSI styling on the input is
 /// preserved; the padding is inserted outside the existing styled text.
 pub fn pad_to_width(input: &str, width: usize, align: Align) -> String {
@@ -356,6 +365,10 @@ mod tests {
 		assert_eq!(truncate_with_ellipsis("abcdef", 0), "");
 		assert_eq!(truncate_with_ellipsis("中文测试", 7), "中文...");
 		assert_eq!(truncate_with_ellipsis("a\x1b[31mbcdef\x1b[0m", 5), "ab...");
+		let fitted = fit_lines("short line\nthis line is far too long\n中文内容也很长很长", 12);
+		assert_eq!(fitted.len(), 3);
+		assert!(fitted.iter().all(|line| display_width(line) <= 12));
+		assert!(fitted[1].ends_with("..."));
 	}
 
 	#[test]
