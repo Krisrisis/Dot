@@ -392,6 +392,102 @@ async fn flush_download_batch(
 	Ok(())
 }
 
+/// Joins a mirror/source base with a package path without producing duplicate
+/// or missing slashes. `base` keeps its scheme and host intact.
+fn join_uri_path(base: &str, path: &str) -> String {
+	format!(
+		"{}/{}",
+		base.trim_end_matches('/'),
+		path.trim_start_matches('/')
+	)
+}
+
+/// Decodes percent-encoded RFC 3986 unreserved characters (notably `%7e`
+/// for `~`) so mirrors that treat encoded and literal forms differently do
+/// not reject a valid package path. Reserved characters stay encoded.
+fn normalize_uri_encoding(uri: &str) -> String {
+	fn hex(byte: u8) -> Option<u8> {
+		match byte {
+			b'0'..=b'9' => Some(byte - b'0'),
+			b'a'..=b'f' => Some(byte - b'a' + 10),
+			b'A'..=b'F' => Some(byte - b'A' + 10),
+			_ => None,
+		}
+	}
+	fn is_unreserved(byte: u8) -> bool {
+		byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~')
+	}
+	let bytes = uri.as_bytes();
+	let mut out = String::with_capacity(uri.len());
+	let mut i = 0;
+	while i < bytes.len() {
+		if bytes[i] == b'%' && i + 2 < bytes.len()
+			&& let (Some(high), Some(low)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
+		{
+			let decoded = (high << 4) | low;
+			if is_unreserved(decoded) {
+				out.push(decoded as char);
+				i += 3;
+				continue;
+			}
+		}
+		// Copy one UTF-8 scalar (or byte) unchanged.
+		let ch = uri[i..].chars().next().expect("valid char boundary");
+		out.push(ch);
+		i += ch.len_utf8();
+	}
+	out
+}
+
+fn normalized_base(base: &str) -> String {
+	let trimmed = base.trim().trim_end_matches('/');
+	if let Ok(url) = reqwest::Url::parse(trimmed) {
+		let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+		let mut normalized = format!(
+			"{}://{}",
+			url.scheme().to_ascii_lowercase(),
+			host
+		);
+		if let Some(port) = url.port() {
+			normalized.push_str(&format!(":{port}"));
+		}
+		normalized.push_str(url.path().trim_end_matches('/'));
+		normalized
+	} else {
+		trimmed.to_ascii_lowercase()
+	}
+}
+
+fn bases_match(a: &str, b: &str) -> bool { normalized_base(a) == normalized_base(b) }
+
+/// Orders download candidates so preferred (`dot fetch`) mirrors come first,
+/// while keeping every other configured source as a failover candidate.
+fn order_candidates(
+	candidates: Vec<(String, String, bool)>,
+	preferred: &[String],
+) -> VecDeque<String> {
+	let preferred_active = !preferred.is_empty()
+		&& candidates.iter().any(|(base, _, local)| {
+			!local && preferred.iter().any(|item| bases_match(base, item))
+		});
+	let mut preferred_uris = VecDeque::new();
+	let mut fallback_uris = VecDeque::new();
+	let mut seen = HashSet::new();
+	for (base, uri, local) in candidates {
+		let uri = normalize_uri_encoding(&uri);
+		if !seen.insert(uri.clone()) {
+			continue;
+		}
+		if preferred_active && !local && preferred.iter().any(|item| bases_match(&base, item)) {
+			preferred_uris.push_back(uri);
+		} else {
+			fallback_uris.push_back(uri);
+		}
+	}
+	preferred_uris.extend(fallback_uris);
+	preferred_uris
+}
+
 pub struct UriFilter {
 	mirrors: HashMap<String, String>,
 	pub untrusted: HashSet<String>,
@@ -471,30 +567,7 @@ impl UriFilter {
 			candidates.push((archive_base, uri, local));
 		}
 
-		let preferred_active = !self.preferred.is_empty()
-			&& candidates.iter().any(|(base, _, local)| {
-				!local
-					&& self.preferred.iter().any(|preferred| {
-						base.trim_end_matches('/') == preferred.trim_end_matches('/')
-					})
-			});
-		let mut filtered = VecDeque::new();
-		let mut seen = HashSet::new();
-		for (base, uri, local) in candidates {
-			if preferred_active
-				&& !local
-				&& !self
-					.preferred
-					.iter()
-					.any(|preferred| base.trim_end_matches('/') == preferred.trim_end_matches('/'))
-			{
-				continue;
-			}
-			if seen.insert(uri.clone()) {
-				filtered.push_back(uri);
-			}
-		}
-		Ok(filtered)
+		Ok(order_candidates(candidates, &self.preferred))
 	}
 
 	async fn add_to_mirrors(
@@ -526,10 +599,8 @@ fn add_mirror_uris(mirrors: &str, package_filename: &str, uris: &mut VecDeque<St
 		if let Some(mirror) = line.split_ascii_whitespace().next()
 			&& !mirror.starts_with('#')
 		{
-			uris.push_back(format!(
-				"{}/{package_filename}",
-				mirror.trim_end_matches('/')
-			));
+			let joined = join_uri_path(mirror, package_filename);
+			uris.push_back(normalize_uri_encoding(&joined));
 		}
 	}
 }
@@ -752,5 +823,63 @@ mod tests {
 				Some(&super::super::DOMAIN_CONNECTION_LIMIT)
 			);
 		}
+	}
+
+	#[test]
+	fn uri_join_encoding_and_base_normalization_handle_edge_cases() {
+		assert_eq!(
+			join_uri_path("https://mirror.example/ubuntu/", "/pool/main/a/a~b_1.0%2b1.deb"),
+			"https://mirror.example/ubuntu/pool/main/a/a~b_1.0%2b1.deb"
+		);
+		assert_eq!(
+			normalize_uri_encoding("https://mirror.example/ubuntu/pool/a%7eb_1.0.deb"),
+			"https://mirror.example/ubuntu/pool/a~b_1.0.deb"
+		);
+		// Reserved encoding stays untouched.
+		assert_eq!(
+			normalize_uri_encoding("https://mirror.example/a%2bb.deb"),
+			"https://mirror.example/a%2bb.deb"
+		);
+		assert!(bases_match(
+			"HTTPS://Mirror.Example/ubuntu/",
+			"https://mirror.example/ubuntu"
+		));
+		assert!(!bases_match(
+			"https://a.example/ubuntu",
+			"https://b.example/ubuntu"
+		));
+	}
+
+	#[test]
+	fn preferred_mirrors_are_only_reordered_so_failover_can_continue() {
+		let candidates = vec![
+			(
+				"http://old.example/ubuntu".to_string(),
+				"http://old.example/ubuntu/pool/a.deb".to_string(),
+				false,
+			),
+			(
+				"https://preferred.example/ubuntu/".to_string(),
+				"https://preferred.example/ubuntu/pool/a.deb".to_string(),
+				false,
+			),
+			(
+				"https://other.example/ubuntu".to_string(),
+				"https://other.example/ubuntu/pool/a.deb".to_string(),
+				false,
+			),
+		];
+		let ordered = order_candidates(
+			candidates,
+			&["https://preferred.example/ubuntu".to_string()],
+		);
+		assert_eq!(
+			ordered.into_iter().collect::<Vec<_>>(),
+			vec![
+				"https://preferred.example/ubuntu/pool/a.deb".to_string(),
+				"http://old.example/ubuntu/pool/a.deb".to_string(),
+				"https://other.example/ubuntu/pool/a.deb".to_string(),
+			]
+		);
 	}
 }

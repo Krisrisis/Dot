@@ -43,6 +43,7 @@ impl CommandSetup {
 			},
 			Commands::AutoRemove(_) => (Write, requested),
 			Commands::Clean(_) | Commands::Fetch(_) | Commands::Update(_) => (Write, false),
+			Commands::Do(_) => (Resolve, false),
 			Commands::History(args) => match args.command.as_ref() {
 				Some(HistoryCommand::Undo(_) | HistoryCommand::Redo(_)) => (Resolve, false),
 				Some(HistoryCommand::Clear(_)) => (Write, false),

@@ -43,6 +43,7 @@ pub enum Commands {
 	AutoPurge(AutoRemove),
 	#[clap(hide = true, disable_help_flag = true)]
 	Moo(Moo),
+	Do(Do),
 }
 
 impl Commands {
@@ -70,6 +71,7 @@ impl Commands {
 			Self::AutoRemove(_) => "autoremove",
 			Self::AutoPurge(_) => "autopurge",
 			Self::Moo(_) => "moo",
+			Self::Do(_) => "do",
 		}
 	}
 }
@@ -308,6 +310,25 @@ pub struct Fetch {
 /// Update the package lists.
 #[derive(Args, Debug)]
 pub struct Update {}
+
+/// Run multiple actions in sequence.
+///
+/// Actions and their own arguments are separated by `::`; global options go
+/// before the first action.
+#[derive(Args, Debug)]
+pub struct Do {
+	#[clap(flatten)]
+	pub transaction: TransactionFlags,
+
+	/// Action segments: `<action> [args...] [:: <action> [args...]]...`
+	#[clap(
+		required = true,
+		num_args = 1..,
+		trailing_var_arg = true,
+		value_name = "ACTION"
+	)]
+	pub tokens: Vec<String>,
+}
 
 /// Upgrade packages.
 #[derive(Args, Debug)]

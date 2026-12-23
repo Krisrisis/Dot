@@ -675,3 +675,7 @@ tree-error-version = APT 缓存中没有 { $package } 的候选版本；依赖�
 tree-tag-installed-more = （已安装，另有 { $count } 个）
 tree-tag-visited = （已显示）
 help-title = 帮助
+do-no-actions = dot do 后没有指定任何动作。
+do-empty-action = dot do 中的 '::' 两侧不能为空动作。
+do-unsupported-action = dot do 不支持该动作：{ $action }
+download-error-http = 所选镜像无法提供请求的文件（HTTP 错误）。请运行 dot fetch 选择其他镜像。

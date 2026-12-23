@@ -1,3 +1,22 @@
+dot (0.20.5) unstable; urgency=medium
+
+  * Add the `dot do` multi-action executor: `dot do [GLOBAL-OPTS] <action>
+    [args...] [:: <action> [args...]]...`; preserves action order, lets
+    per-action options override globals, inserts Update at most once, prints
+    one final Done, stops on first failure while keeping completed output, and
+    reuses the refreshed cache.
+  * Improve region-aware mirror selection: only probe locale-detected regional
+    mirrors first, keep explicit --country priority, and fall back to the full
+    global mirror list when the region has no candidates or no healthy mirrors.
+  * Harden downloads: normalize unreserved percent-encoding (such as ~) and
+    path slashes, keep non-preferred configured sources as ordered failover
+    candidates instead of dropping them, and give separate HTTP-mirror vs
+    network/proxy hints on failure.
+  * Keep ETA wall-clock countdown, full terminal-width adaptation, theme
+    colouring and the independent package manager positioning.
+
+ -- Blake Lee <blake@volian.org>  Wed, 23 Dec 2026 18:00:00 +0800
+
 dot (0.20.4) unstable; urgency=medium
 
   * Improve ETA estimation with an interpolated sliding window; wall-clock

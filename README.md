@@ -13,6 +13,7 @@ dot 源自 [Nala](https://gitlab.com/volian/nala)（GPL-3.0）的 Rust 实现，
 - 包发现命令：`list`、`search`、`show`、`policy`
 - 依赖图分析：`dot tree <pkg>` 递归分析依赖图，展示安装状态、建议项、循环依赖与树统计；install/upgrade/remove 等事务步骤也包含依赖分析步骤
 - 事务命令：`install`、`remove`、`purge`、`autoremove`、`autopurge`、`update`、`upgrade`
+- 多动作命令：`dot do [全局选项] <动作> [动作参数...] [:: <动作> ...]` 顺序执行多个动作，每个动作保留自己的参数；更新只在开头执行一次，任一步失败即停止并保留已完成步骤输出
 - 普通、安全与完整升级模式（`upgrade`、`safe-upgrade`、`full-upgrade`）
 - 支持使用 glob 包名模式排除升级项
 - 本地 `.deb` 安装与直接 URL 包获取
@@ -46,6 +47,7 @@ dot install ripgrep
 dot install --only-upgrade ripgrep
 dot remove ripgrep
 dot autoremove
+dot do update :: install --only-upgrade ripgrep :: remove --purge nano
 ```
 
 `install --only-upgrade` 会跳过未安装的请求包；升级所需的新依赖仍可被安装。

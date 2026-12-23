@@ -598,3 +598,7 @@ tree-error-version = No candidate version is available for { $package } in the A
 tree-tag-installed-more = (already installed, { $count } more)
 tree-tag-visited = (already shown)
 help-title = dot Help
+do-no-actions = No actions were given after dot do.
+do-empty-action = Empty action segment around '::' in dot do.
+do-unsupported-action = Unsupported action in dot do: { $action }
+download-error-http = The selected mirror could not serve the requested file (HTTP error). Run 'dot fetch' to choose another mirror.

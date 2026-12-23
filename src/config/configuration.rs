@@ -84,6 +84,42 @@ impl Config {
 		Ok(())
 	}
 
+	/// Builds an independent configuration for one `dot do` action segment:
+	/// global overrides are inherited, action-segment flags overlay them, and
+	/// conflicting paired flags from the global level are cleared when the
+	/// action explicitly selects the opposite side.
+	pub(crate) fn action_config(&self, name: &str, command: &Commands) -> Result<Self> {
+		let base_overrides = self.overrides.clone();
+		let mut cfg = Self {
+			file: self.file.clone(),
+			overrides: base_overrides.clone(),
+			apt: AptConfig::new(),
+			command: name.to_string(),
+		};
+		cfg.apply_command_args(command);
+		const PAIRS: [(&str, &str); 7] = [
+			(keys::ASSUME_YES, keys::ASSUME_NO),
+			(keys::UPDATE, keys::NO_UPDATE),
+			(keys::FIX_BROKEN, "no_fix_broken"),
+			(keys::INSTALL_RECOMMENDS, "no_install_recommends"),
+			(keys::INSTALL_SUGGESTS, "no_install_suggests"),
+			(keys::AUTO_REMOVE, keys::NO_AUTO_REMOVE),
+			(keys::FULL, "no_full"),
+		];
+		for (positive, negative) in PAIRS {
+			let pos_changed = cfg.overrides.get(positive) != base_overrides.get(positive);
+			let neg_changed = cfg.overrides.get(negative) != base_overrides.get(negative);
+			if pos_changed && !neg_changed {
+				cfg.overrides.remove(negative);
+			} else if neg_changed && !pos_changed {
+				cfg.overrides.remove(positive);
+			}
+		}
+		cfg.apply_overrides()?;
+		cfg.apply_log_level();
+		Ok(cfg)
+	}
+
 	pub(crate) fn set_color_switch(&mut self, switch: Switch) {
 		self.overrides
 			.insert(keys::COLOR.to_string(), OptType::Switch(switch));
@@ -250,6 +286,9 @@ impl Config {
 				self.set_cli_bool("help", args.help);
 				self.set_cli_bool(keys::UPDATE, args.update);
 				self.set_cli_bool(keys::NO_UPDATE, args.no_update);
+			},
+			Commands::Do(args) => {
+				self.apply_transaction_flags(&args.transaction);
 			},
 		}
 	}

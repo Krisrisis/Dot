@@ -92,6 +92,9 @@ pub struct ActionPlan {
 	pub planned_steps: Vec<PlannedStep>,
 	/// Shared step plan for headers/total numbering.
 	pub step_plan: StepPlan,
+	/// True when the leading Update step was inserted implicitly because a
+	/// later transaction action requested fresh package lists.
+	pub implicit_update: bool,
 }
 
 impl Default for ActionPlan {
@@ -99,6 +102,7 @@ impl Default for ActionPlan {
 		Self {
 			planned_steps: Vec::new(),
 			step_plan: StepPlan::empty(),
+			implicit_update: false,
 		}
 	}
 }
@@ -130,10 +134,16 @@ pub fn plan_actions(actions: &[ActionSpec]) -> ActionPlan {
 	let mut planned_steps = Vec::new();
 	let mut step_kinds = Vec::new();
 	let mut has_update_step = false;
-	let mut last_transaction_index: Option<usize> = None;
+	let mut last_step_owner: Option<usize> = None;
+	let mut implicit_update = false;
 
-	// If any transaction action needs fresh lists, refresh once at the very
-	// start, before even earlier actions in the same composite command.
+	let push_step = |planned: &mut Vec<PlannedStep>, kinds: &mut Vec<StepKind>, index: usize, kind: StepKind| {
+		planned.push(PlannedStep { action_index: index, kind });
+		kinds.push(kind);
+	};
+
+	// If any transaction action needs fresh lists and no explicit Update action
+	// precedes it, refresh once at the very start before all other actions.
 	let first_early_owner = actions
 		.iter()
 		.enumerate()
@@ -145,68 +155,48 @@ pub fn plan_actions(actions: &[ActionSpec]) -> ActionPlan {
 		})
 		.map(|(index, _)| index);
 	if let Some(owner) = first_early_owner {
-		planned_steps.push(PlannedStep {
-			action_index: owner,
-			kind: StepKind::Update,
-		});
-		step_kinds.push(StepKind::Update);
+		push_step(&mut planned_steps, &mut step_kinds, owner, StepKind::Update);
 		has_update_step = true;
+		implicit_update = true;
+		last_step_owner = Some(owner);
 	}
 
 	for (index, action) in actions.iter().enumerate() {
 		if action.kind == ActionKind::Update {
 			if !has_update_step {
-				planned_steps.push(PlannedStep {
-					action_index: index,
-					kind: StepKind::Update,
-				});
-				step_kinds.push(StepKind::Update);
+				push_step(&mut planned_steps, &mut step_kinds, index, StepKind::Update);
 				has_update_step = true;
+				last_step_owner = Some(index);
 			}
 			continue;
 		}
-
 		if action.options.print_uris {
-			planned_steps.push(PlannedStep {
-				action_index: index,
-				kind: StepKind::Review,
-			});
-			step_kinds.push(StepKind::Review);
+			// URI printing is not a transaction step.
 			continue;
 		}
-
-		last_transaction_index = Some(index);
-		for kind in [
-			StepKind::Dependency,
-			StepKind::Review,
-			StepKind::Download,
-		] {
-			planned_steps.push(PlannedStep {
-				action_index: index,
-				kind,
-			});
-			step_kinds.push(kind);
+		for kind in [StepKind::Dependency, StepKind::Review, StepKind::Download] {
+			push_step(&mut planned_steps, &mut step_kinds, index, kind);
+			last_step_owner = Some(index);
 		}
 		if !action.options.download_only {
-			planned_steps.push(PlannedStep {
-				action_index: index,
-				kind: StepKind::Install,
-			});
-			step_kinds.push(StepKind::Install);
+			push_step(&mut planned_steps, &mut step_kinds, index, StepKind::Install);
+			last_step_owner = Some(index);
 		}
 	}
 
-	if let Some(done_index) = last_transaction_index {
-		planned_steps.push(PlannedStep {
-			action_index: done_index,
-			kind: StepKind::Done,
-		});
-		step_kinds.push(StepKind::Done);
+	let has_non_uri_action = actions
+		.iter()
+		.any(|action| action.kind == ActionKind::Update || !action.options.print_uris);
+	if has_non_uri_action
+		&& let Some(owner) = last_step_owner
+	{
+		push_step(&mut planned_steps, &mut step_kinds, owner, StepKind::Done);
 	}
 
 	ActionPlan {
 		planned_steps,
 		step_plan: StepPlan::new(step_kinds),
+		implicit_update,
 	}
 }
 
@@ -279,17 +269,34 @@ mod tests {
 		install.options.print_uris = true;
 		let plan = plan_actions(&[upgrade, install]);
 		assert!(plan.planned_steps.iter().all(|step| step.kind != StepKind::Update));
-		assert_eq!(
-			plan.planned_steps
-				.iter()
-				.filter(|step| step.action_index == 1)
-				.map(|step| step.kind)
-				.collect::<Vec<_>>(),
-			vec![StepKind::Review]
-		);
+		assert!(plan.planned_steps.iter().all(|step| step.action_index != 1));
+		assert_eq!(plan.planned_steps.last().unwrap().kind, StepKind::Done);
 		let mut tracker = StepTracker::new(plan.step_plan);
 		assert_eq!(tracker.advance(StepKind::Dependency).unwrap().index, 1);
-		assert!(tracker.is_finished() == false);
+		assert!(!tracker.is_finished());
+	}
+
+	#[test]
+	fn update_only_gets_one_done_and_print_uris_only_has_no_steps() {
+		let update = plan_actions(&[ActionSpec::new(ActionKind::Update)]);
+		assert_eq!(
+			update.planned_steps.iter().map(|s| s.kind).collect::<Vec<_>>(),
+			vec![StepKind::Update, StepKind::Done]
+		);
+		let mut upgrade = ActionSpec::new(ActionKind::Upgrade);
+		upgrade.options.print_uris = true;
+		upgrade.options.update = Some(false);
+		let uris = plan_actions(&[upgrade]);
+		assert!(uris.planned_steps.is_empty());
+		assert!(uris.step_plan.is_empty());
+
+		let mut upgrade_with_update = ActionSpec::new(ActionKind::Upgrade);
+		upgrade_with_update.options.print_uris = true;
+		let uris = plan_actions(&[upgrade_with_update]);
+		assert_eq!(
+			uris.planned_steps.iter().map(|s| s.kind).collect::<Vec<_>>(),
+			vec![StepKind::Update]
+		);
 	}
 
 	#[test]

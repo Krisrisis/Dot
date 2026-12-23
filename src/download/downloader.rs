@@ -532,6 +532,21 @@ pub(crate) fn download_error_key(error: &Error) -> String {
 	format!("{error:#}")
 }
 
+fn download_error_hint_keys(
+	errors: &BTreeMap<(String, String), usize>,
+) -> Vec<&'static str> {
+	let has_http = errors.keys().any(|(_, error)| error.starts_with("HTTP "));
+	let has_other = errors.keys().any(|(_, error)| !error.starts_with("HTTP "));
+	let mut hints = Vec::new();
+	if has_http {
+		hints.push("download-error-http");
+	}
+	if has_other {
+		hints.push("download-fail-hint");
+	}
+	hints
+}
+
 fn report_download_errors(errors: &BTreeMap<(String, String), usize>) {
 	if errors.is_empty() {
 		return;
@@ -547,7 +562,13 @@ fn report_download_errors(errors: &BTreeMap<(String, String), usize>) {
 			)
 		);
 	}
-	error!("{}", t!("download-fail-hint"));
+	for key in download_error_hint_keys(errors) {
+		let message = match key {
+			"download-error-http" => t!("download-error-http"),
+			_ => t!("download-fail-hint"),
+		};
+		error!("{message}");
+	}
 }
 
 fn parse_cli_uri(cli_uri: &str) -> Result<(String, String, Option<HashSum>)> {
@@ -595,6 +616,25 @@ mod tests {
 			.context("Download request failed for 'https://mirror.example/other.deb'");
 		assert_eq!(download_error_key(&err), "HTTP 403");
 		assert_eq!(download_error_key(&err), download_error_key(&other));
+	}
+
+	#[test]
+	fn download_errors_distinguish_http_from_network_hints() {
+		let mut http = BTreeMap::new();
+		http.insert(("mirror.example".to_string(), "HTTP 403".to_string()), 1);
+		assert_eq!(
+			download_error_hint_keys(&http),
+			vec!["download-error-http"]
+		);
+		let mut network = BTreeMap::new();
+		network.insert(("mirror.example".to_string(), "connection failed".to_string()), 1);
+		assert_eq!(download_error_hint_keys(&network), vec!["download-fail-hint"]);
+		let mut both = http.clone();
+		both.extend(network);
+		assert_eq!(
+			download_error_hint_keys(&both),
+			vec!["download-error-http", "download-fail-hint"]
+		);
 	}
 
 	#[test]

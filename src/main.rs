@@ -31,8 +31,8 @@ use rust_apt::Cache;
 
 use crate::cli::{Commands, DotParser};
 use crate::cmd::{
-	backend, clean, fetch, fix_broken, history, list, mark_cli_pkgs, moo, policy,
-	report_upgradable, run_update, show, tree, update, upgrade,
+	backend, clean, do_actions, fetch, fix_broken, history, list, mark_cli_pkgs, moo,
+	policy, report_upgradable, run_update, show, tree, update, upgrade,
 };
 use crate::config::{Config, keys};
 use crate::download::download;
@@ -170,6 +170,7 @@ async fn main_dot(derived: DotParser, config: &mut Config) -> Result<()> {
 			crate::summary::commit_with_tracker(cache, config, &mut tracker).await?;
 		},
 		Commands::Moo(args) => moo(args)?,
+		Commands::Do(args) => do_actions(config, args).await?,
 	}
 	Ok(())
 }

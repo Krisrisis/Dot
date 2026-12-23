@@ -22,6 +22,7 @@ Commands:
   purge         Remove packages and their configuration files
   autoremove    Automatically remove unnecessary packages
   autopurge     Remove unnecessary packages and their configuration files
+  do            Run multiple actions in sequence
   help          Print this message or the help of the given subcommand(s)
 
 Options:

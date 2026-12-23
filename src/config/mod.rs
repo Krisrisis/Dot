@@ -37,7 +37,7 @@ impl From<ColorChoice> for Switch {
 	}
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(untagged)]
 pub enum OptType {
 	Bool(bool),

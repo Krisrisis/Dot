@@ -122,10 +122,21 @@ impl StepPlan {
 pub struct StepTracker {
 	plan: StepPlan,
 	next: usize,
+	defer_done: bool,
 }
 
 impl StepTracker {
-	pub fn new(plan: StepPlan) -> Self { Self { plan, next: 0 } }
+	pub fn new(plan: StepPlan) -> Self {
+		Self {
+			plan,
+			next: 0,
+			defer_done: false,
+		}
+	}
+
+	/// Lets a composite command suppress intermediate automatic `Done`
+	/// printing; the caller prints the single final `Done` step itself.
+	pub fn set_defer_done(&mut self, defer: bool) { self.defer_done = defer; }
 
 	#[cfg(test)]
 	pub fn started(&self) -> usize { self.next }
@@ -135,8 +146,22 @@ impl StepTracker {
 	#[cfg(test)]
 	pub fn is_finished(&self) -> bool { self.next >= self.plan.len() }
 
+	pub(crate) fn position(&self) -> usize { self.next }
+
+	/// Skips the next planned step without printing anything. Used when a
+	/// composite action is a no-op (for example `--only-upgrade` skips every
+	/// requested package) so later actions stay aligned with their own steps.
+	pub(crate) fn skip_next(&mut self) -> Option<StepKind> {
+		let kind = self.next_kind()?;
+		self.next += 1;
+		Some(kind)
+	}
+
 	/// Advances to `kind` when it is the next planned step.
 	pub fn advance(&mut self, kind: StepKind) -> Option<StepSlot> {
+		if kind == StepKind::Done && self.defer_done {
+			return None;
+		}
 		if self.next_kind() != Some(kind) {
 			return None;
 		}
@@ -437,5 +462,24 @@ mod tests {
 		assert_eq!(tracker.next_kind(), Some(StepKind::Download));
 		assert_eq!(tracker.advance(StepKind::Done), None);
 		assert_eq!(tracker.started(), 3);
+	}
+
+	#[test]
+	fn deferred_done_is_suppressed_until_the_composite_finishes() {
+		let mut tracker = StepTracker::new(StepPlan::transaction(false, false, false));
+		tracker.set_defer_done(true);
+		for kind in [
+			StepKind::Dependency,
+			StepKind::Review,
+			StepKind::Download,
+			StepKind::Install,
+		] {
+			tracker.advance(kind).unwrap();
+		}
+		assert_eq!(tracker.advance(StepKind::Done), None);
+		assert_eq!(tracker.next_kind(), Some(StepKind::Done));
+		tracker.set_defer_done(false);
+		let done = tracker.advance(StepKind::Done).unwrap();
+		assert_eq!((done.index, done.total), (5, 5));
 	}
 }

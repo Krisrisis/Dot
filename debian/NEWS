@@ -1,3 +1,19 @@
+dot (0.20.5) unstable; urgency=medium
+
+  `dot do` runs multiple actions in one command:
+  `dot do update :: install --only-upgrade ripgrep :: remove --purge nano`.
+  Actions run in order with their own options, update is inserted once at the
+  start when needed, and the first failure stops the remaining actions while
+  keeping completed output.
+
+  Region-aware mirror selection now falls back to the full global mirror list
+  when regional mirrors are unavailable or unhealthy. Downloads normalize
+  URL percent-encoding and path slashes, keep other configured sources as
+  failover candidates after preferred mirrors, and distinguish HTTP mirror
+  errors from network/proxy failures in hints.
+
+ -- Blake Lee <blake@volian.org>  Wed, 23 Dec 2026 18:00:00 +0800
+
 dot (0.20.4) unstable; urgency=medium
 
   ETA estimation is more accurate and uses wall-clock time so the countdown

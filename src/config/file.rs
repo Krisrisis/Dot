@@ -34,7 +34,7 @@ pub enum UiMode {
 	Tui,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConfigFile {
 	#[serde(rename = "dot", default)]
@@ -47,7 +47,7 @@ pub struct ConfigFile {
 	pub color: ColorConfig,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DotConfig {
 	#[serde(default = "default_true")]
@@ -91,7 +91,7 @@ impl Default for DotConfig {
 	}
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiConfig {
 	#[serde(default)]

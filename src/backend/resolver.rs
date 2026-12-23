@@ -265,21 +265,23 @@ impl NativeResolver {
 					continue;
 				}
 				let fields = installed_fields(entry);
-				let Some(depends) = fields.and_then(|f| f.get("Depends")) else {
-					continue;
-				};
-				let clauses = parse_depends(depends)
-					.ok_or_else(|| anyhow!("fallback: unsupported Depends syntax on {}", entry.package))?;
-				for clause in clauses {
-					for atom in &clause.alternatives {
-						if let Some(target_key) = find_entry_key(cache, &atom.name, atom.architecture.as_deref())
-							&& removed_keys.contains(&target_key)
-						{
-							bail!(
-								"fallback: {} is required by installed package {}",
-								atom.name,
-								entry.package
-							);
+				for field in ["Pre-Depends", "Depends"] {
+					let Some(depends) = fields.and_then(|f| f.get(field)) else {
+						continue;
+					};
+					let clauses = parse_depends(depends)
+						.ok_or_else(|| anyhow!("fallback: unsupported {field} syntax on {}", entry.package))?;
+					for clause in clauses {
+						for atom in &clause.alternatives {
+							if let Some(target_key) = find_entry_key(cache, &atom.name, atom.architecture.as_deref())
+								&& removed_keys.contains(&target_key)
+							{
+								bail!(
+									"fallback: {} is required by installed package {}",
+									atom.name,
+									entry.package
+								);
+							}
 						}
 					}
 				}
@@ -439,13 +441,14 @@ fn ensure_package(
 	}
 	selected.insert(key.clone());
 
-	if let Some(fields) = candidate_fields(entry)
-		&& let Some(depends) = fields.get("Depends")
-		&& !depends.trim().is_empty()
-	{
-		let clauses = parse_depends(depends)
-			.ok_or_else(|| anyhow!("fallback: unsupported Depends syntax for {name}"))?;
-		for clause in clauses {
+	if let Some(fields) = candidate_fields(entry) {
+		for field in ["Pre-Depends", "Depends"] {
+			let Some(depends) = fields.get(field).filter(|value| !value.trim().is_empty()) else {
+				continue;
+			};
+			let clauses = parse_depends(depends)
+				.ok_or_else(|| anyhow!("fallback: unsupported {field} syntax for {name}"))?;
+			for clause in clauses {
 			if clause_satisfied(cache, &clause, selected)? {
 				continue;
 			}
@@ -475,6 +478,7 @@ fn ensure_package(
 			}
 			if !solved {
 				return Err(last_error.unwrap_or_else(|| anyhow!("fallback: unresolved dependency")));
+			}
 			}
 		}
 	}
@@ -799,6 +803,28 @@ mod tests {
 		assert_eq!(plan.install, vec!["app", "libfoo"]);
 		assert!(plan.upgrade.is_empty());
 		assert_eq!(plan.outcome().install, 2);
+	}
+
+	#[test]
+	fn native_solver_resolves_pre_depends_like_depends() {
+		let mut app = available("app", "1.0", None, None);
+		app.fields
+			.insert("Pre-Depends".to_string(), "prepkg (>= 2.0)".to_string());
+		let cache = cache_with(
+			vec![],
+			vec![app, available("prepkg", "2.1", None, None), available("prepkg", "1.0", None, None)],
+		);
+		let plan = NativeResolver::new()
+			.plan(
+				&ResolveRequest {
+					install: vec!["app".to_string()],
+					..Default::default()
+				},
+				&cache,
+			)
+			.unwrap();
+		assert!(plan.install.contains(&"app".to_string()));
+		assert!(plan.install.contains(&"prepkg".to_string()));
 	}
 
 	#[test]

@@ -147,6 +147,43 @@ fn render_fetch_selection(rows: &[(String, String)], ctx: &RenderContext) -> Vec
 	lines
 }
 
+async fn choose_and_check_mirrors(
+	config: &Config,
+	scored: Vec<(String, u128)>,
+	release: &str,
+) -> Result<(Vec<String>, Vec<(String, String)>, bool)> {
+	let scored_snapshot = scored.clone();
+	let (chosen, selection_rows) = if let Some(count) = config.auto() {
+		debug!("Auto mode, not starting TUI");
+		(automatic_mirrors(scored, usize::from(count)), Vec::new())
+	} else if !use_enhanced_ui(config) {
+		debug!("Plain mode, not starting TUI");
+		(automatic_mirrors(scored, 3), Vec::new())
+	} else {
+		debug!("Interactive mode, starting TUI");
+		let mut terminal = TerminalGuard::new()?;
+		let app = tui::fetch::App::new(config, scored);
+		(app.run(terminal.terminal_mut())?, Vec::new())
+	};
+	if chosen.is_empty() {
+		return Ok((Vec::new(), selection_rows, false));
+	}
+	let selected_any = !chosen.is_empty();
+	let chosen = ensure_healthy_mirrors(config, chosen, &scored_snapshot, release).await?;
+	let no_healthy = selected_any && chosen.is_empty();
+	let selection_rows = if config.auto().is_some()
+		|| (!use_enhanced_ui(config) && selection_rows.is_empty())
+	{
+		chosen
+			.iter()
+			.map(|mirror| (mirror.clone(), mirror_score(&scored_snapshot, mirror)))
+			.collect::<Vec<_>>()
+	} else {
+		selection_rows
+	};
+	Ok((chosen, selection_rows, no_healthy))
+}
+
 /// The entry point for the `fetch` command.
 pub async fn fetch(config: &Config) -> Result<()> {
 	let (distro, release, keyring) = release::detect_release(config)?;
@@ -167,58 +204,49 @@ pub async fn fetch(config: &Config) -> Result<()> {
 	// Get the mirrors, limited to the effective country region if detected.
 	let mut net_select = mirrors::fetch_mirrors(config, &countries, &distro).await?;
 	debug!("NetSelect size '{}'", net_select.len());
-
-	// Remove domains that are already defined on disk
 	remove_existing_sources(&mut net_select, &sources);
 	debug!("NetSelect Dedupe Size '{}'", net_select.len());
-
-	// Score the mirrors
-	let scored = score::score_mirrors(config, net_select, &release).await?;
+	let mut scored = score::score_mirrors(config, net_select, &release).await?;
 	debug!("Scored Mirrors '{}'", scored.len());
 
+	let mut attempted_global = countries.is_none();
+	if scored.is_empty() && !attempted_global {
+		debug!("fetch: no regional candidates; falling back to the global mirror list");
+		let mut global = mirrors::fetch_mirrors(config, &None, &distro).await?;
+		remove_existing_sources(&mut global, &sources);
+		scored = score::score_mirrors(config, global, &release).await?;
+		attempted_global = true;
+	}
 	if scored.is_empty() {
 		bail!("{}", t!("fetch-no-mirrors"))
 	}
 
-	// Keep an untouched score list for health-check failover; the interactive
-	// TUI consumes the original vector.
-	let scored_snapshot = scored.clone();
-
-	// Only run the TUI if --auto is not on and a TUI is available.
-	let (chosen, selection_rows) = if let Some(count) = config.auto() {
-		debug!("Auto mode, not starting TUI");
-		(automatic_mirrors(scored, usize::from(count)), Vec::new())
-	} else if !use_enhanced_ui(config) {
-		debug!("Plain mode, not starting TUI");
-		(automatic_mirrors(scored, 3), Vec::new())
-	} else {
-		debug!("Interactive mode, starting TUI");
-		let mut terminal = TerminalGuard::new()?;
-		let app = tui::fetch::App::new(config, scored);
-		(app.run(terminal.terminal_mut())?, Vec::new())
-	};
-
+	let (mut chosen, mut selection_rows, mut no_healthy) =
+		choose_and_check_mirrors(config, scored, &release).await?;
+	if chosen.is_empty() && !attempted_global {
+		// Region detection is a best-effort hint; if the regional candidates
+		// cannot be used (unhealthy or none selected), retry with the full
+		// global mirror list before giving up.
+		debug!("fetch: regional mirrors unavailable; retrying with the global mirror list");
+		let mut global = mirrors::fetch_mirrors(config, &None, &distro).await?;
+		remove_existing_sources(&mut global, &sources);
+		let global_scored = score::score_mirrors(config, global, &release).await?;
+		if !global_scored.is_empty() {
+			let (global_chosen, global_rows, global_no_healthy) =
+				choose_and_check_mirrors(config, global_scored, &release).await?;
+			if !global_chosen.is_empty() {
+				chosen = global_chosen;
+				selection_rows = global_rows;
+				no_healthy = global_no_healthy;
+			}
+		}
+	}
 	if chosen.is_empty() {
+		if no_healthy {
+			bail!("{}", t!("fetch-no-healthy-mirrors"))
+		}
 		bail!("{}", t!("fetch-none-selected"))
 	}
-
-	let chosen = ensure_healthy_mirrors(config, chosen, &scored_snapshot, &release).await?;
-	if chosen.is_empty() {
-		bail!("{}", t!("fetch-no-healthy-mirrors"))
-	}
-
-	// Rebuild the plain/auto selection table from the final healthy list; the
-	// interactive TUI has already rendered its own selection.
-	let selection_rows = if config.auto().is_some()
-		|| (!use_enhanced_ui(config) && selection_rows.is_empty())
-	{
-		chosen
-			.iter()
-			.map(|mirror| (mirror.clone(), mirror_score(&scored_snapshot, mirror)))
-			.collect::<Vec<_>>()
-	} else {
-		selection_rows
-	};
 
 	if !selection_rows.is_empty() {
 		let ctx = plain_stdout_context(config.color_mode(), false);
