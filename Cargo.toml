@@ -5,7 +5,7 @@ edition = "2024"
 license = "GPL-3.0-only"
 repository = "https://github.com/Krisrisis/Dot"
 readme = "README.md"
-description = "Independent package manager for Debian/Ubuntu systems"
+description = "Package manager for Debian/Ubuntu systems"
 include = [
 	"/src/**",
 	"/locales/**",

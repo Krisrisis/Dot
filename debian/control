@@ -91,7 +91,7 @@ Depends:
   apt,
 Built-Using: ${cargo:Built-Using}
 Static-Built-Using: ${cargo:Static-Built-Using}
-Description: Independent package manager for Debian/Ubuntu systems
- dot is an independent package manager for Debian/Ubuntu systems. It is
+Description: Package manager for Debian/Ubuntu systems
+ dot is a package manager for Debian/Ubuntu systems. It is
  compatible with Debian package and repository formats and keeps package
  operations clear, fast and inspectable before changes are committed.
