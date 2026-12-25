@@ -4,11 +4,19 @@ use crate::cli::{Commands, HistoryCommand};
 use crate::config::{Config, keys};
 use crate::util::{AptLockGuard, sudo_check};
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Access {
 	ReadOnly,
 	Write,
 	Resolve,
+}
+
+fn access_rank(access: Access) -> u8 {
+	match access {
+		Access::ReadOnly => 0,
+		Access::Resolve => 1,
+		Access::Write => 2,
+	}
 }
 
 pub(crate) struct CommandSetup {
@@ -43,7 +51,6 @@ impl CommandSetup {
 			},
 			Commands::AutoRemove(_) => (Write, requested),
 			Commands::Clean(_) | Commands::Fetch(_) | Commands::Update(_) => (Write, false),
-			Commands::Do(_) => (Resolve, false),
 			Commands::History(args) => match args.command.as_ref() {
 				Some(HistoryCommand::Undo(_) | HistoryCommand::Redo(_)) => (Resolve, false),
 				Some(HistoryCommand::Clear(_)) => (Write, false),
@@ -58,6 +65,55 @@ impl CommandSetup {
 			| Commands::Download(_)
 			| Commands::Moo(_) => (ReadOnly, false),
 		};
+		Self {
+			access,
+			update_early: update_early && !config.get_bool(keys::NO_UPDATE, false),
+		}
+	}
+
+	/// Aggregates lock/access requirements for a flat multi-action command
+	/// without mutating the shared base configuration.
+	pub fn for_actions<'a>(
+		actions: impl IntoIterator<Item = &'a Commands>,
+		config: &Config,
+	) -> Self {
+		use Access::{ReadOnly, Resolve, Write};
+
+		let requested = config.get_bool(keys::UPDATE, false);
+		let automatic = requested || config.get_bool(keys::AUTO_UPDATE, true);
+		let mut access = ReadOnly;
+		let mut update_early = false;
+		for action in actions {
+			let (action_access, action_update) = match action {
+				Commands::FullUpgrade(_) | Commands::SafeUpgrade(_) | Commands::Upgrade(_) => {
+					(Resolve, automatic)
+				},
+				Commands::Purge(_) | Commands::Install(_) | Commands::Remove(_) => {
+					(Resolve, requested)
+				},
+				Commands::AutoPurge(_) | Commands::AutoRemove(_) => (Write, requested),
+				Commands::Clean(_) | Commands::Fetch(_) | Commands::Update(_) => (Write, false),
+				Commands::History(args) => match args.command.as_ref() {
+					Some(HistoryCommand::Undo(_) | HistoryCommand::Redo(_)) => (Resolve, false),
+					Some(HistoryCommand::Clear(_)) => (Write, false),
+					Some(HistoryCommand::Info(_)) | None => (ReadOnly, false),
+				},
+				Commands::List(_)
+				| Commands::Search(_)
+				| Commands::Show(_)
+				| Commands::Policy(_)
+				| Commands::Tree(_)
+				| Commands::Backend(_)
+				| Commands::Download(_)
+				| Commands::Moo(_) => (ReadOnly, false),
+			};
+			if access_rank(action_access) > access_rank(access) {
+				access = action_access;
+			}
+			if action_update {
+				update_early = true;
+			}
+		}
 		Self {
 			access,
 			update_early: update_early && !config.get_bool(keys::NO_UPDATE, false),

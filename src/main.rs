@@ -29,10 +29,10 @@ mod util;
 
 use rust_apt::Cache;
 
-use crate::cli::{Commands, DotParser};
+use crate::cli::{Commands, DotParser, Invocation};
 use crate::cmd::{
-	backend, clean, do_actions, fetch, fix_broken, history, list, mark_cli_pkgs, moo,
-	policy, report_upgradable, run_update, show, tree, update, upgrade,
+	backend, clean, fetch, fix_broken, history, list, mark_cli_pkgs, moo, policy,
+	report_upgradable, run_actions, run_update, show, tree, update, upgrade,
 };
 use crate::config::{Config, keys};
 use crate::download::download;
@@ -46,7 +46,7 @@ fn main() -> ExitCode {
 		clap_complete::CompleteEnv::with_factory(DotParser::command).complete();
 	}
 
-	let (derived, mut config) = match config::bootstrap() {
+	let (invocation, mut config) = match config::bootstrap() {
 		Ok(conf) => conf,
 		Err(err) => {
 			use crate::config::color::{Color, Target, ThemePalette};
@@ -75,7 +75,7 @@ fn main() -> ExitCode {
 	// This can simplify some parts of the code like list/search
 
 	// For all other errors use the color defined in the config.
-	if let Err(err) = main_dot(derived, &mut config) {
+	if let Err(err) = main_dot(invocation, &mut config) {
 		// Guard clause in cause it is not AptErrors
 		// In this case just print it nicely
 		if let Some(apt_errors) = err.downcast_ref::<AptErrors>() {
@@ -95,17 +95,35 @@ fn main() -> ExitCode {
 }
 
 #[tokio::main]
-async fn main_dot(derived: DotParser, config: &mut Config) -> Result<()> {
-	let Some(command) = derived.command.as_ref() else {
-		// Bare `dot` is a greeting, not an error: refresh the colour state the
-		// banner needs and print the isometric wordmark with the version.
-		crate::config::color::setup_color(config.file().color.with_mode(config.color_mode()));
-		render::banner::print();
-		return Ok(());
-	};
+async fn main_dot(invocation: Invocation, config: &mut Config) -> Result<()> {
+	match invocation {
+		Invocation::Bare { .. } => {
+			// Bare `dot` is a greeting, not an error: refresh the colour state
+			// the banner needs and print the isometric wordmark with the version.
+			crate::config::color::setup_color(config.file().color.with_mode(config.color_mode()));
+			render::banner::print();
+			Ok(())
+		},
+		Invocation::Single { cli, command, .. } => run_single(&cli, &command, config).await,
+		Invocation::Multi { global, actions, .. } => {
+			let first_name = actions.first().map_or("dot", |action| action.command.name());
+			config.load_global(&global, first_name)?;
+			let setup = cmd::CommandSetup::for_actions(
+				actions.iter().map(|action| &action.command),
+				config,
+			);
+			let _apt_lock = setup.acquire(config)?;
+			if config.debug() {
+				debug!("{config:?}");
+			}
+			run_actions(config, &global, actions).await
+		},
+	}
+}
 
-	config.load_parsed(command.name(), &derived, command)?;
-	let setup = cmd::CommandSetup::new(&command, config);
+async fn run_single(cli: &DotParser, command: &Commands, config: &mut Config) -> Result<()> {
+	config.load_parsed(command.name(), cli, command)?;
+	let setup = cmd::CommandSetup::new(command, config);
 	let _apt_lock = setup.acquire(config)?;
 
 	if config.debug() {
@@ -170,7 +188,6 @@ async fn main_dot(derived: DotParser, config: &mut Config) -> Result<()> {
 			crate::summary::commit_with_tracker(cache, config, &mut tracker).await?;
 		},
 		Commands::Moo(args) => moo(args)?,
-		Commands::Do(args) => do_actions(config, args).await?,
 	}
 	Ok(())
 }

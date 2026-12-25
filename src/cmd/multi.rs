@@ -1,80 +1,17 @@
-//! Executor for the multi-action `dot do` command.
+//! Executor for flat multi-action commands.
 
-use anyhow::{Context, Result, anyhow, bail};
-use clap::Parser;
+use anyhow::{Result, bail};
 use rust_apt::cache::Upgrade;
 
-use crate::cli::DotParser;
-use crate::cli::actions::{
-	ActionKind, ActionOptions, ActionSpec, plan_actions,
-};
-use crate::cli::commands::{Commands, Do};
+use crate::cli::actions::{ActionKind, ActionOptions, ActionSpec, plan_actions};
 use crate::cli::flags::TransactionFlags;
-use crate::cmd::{mark_cli_pkgs, report_upgradable, run_update};
+use crate::cli::{Commands, MultiAction};
 use crate::cmd::CommandSetup;
+use crate::cmd::{mark_cli_pkgs, report_upgradable, run_update};
 use crate::config::{Config, keys};
 use crate::libdot::{Operation, cache_with_policy};
 use crate::steps::{StepKind, StepOutput, StepTracker};
 use crate::t;
-
-/// Splits `dot do` tokens into `<action> [args...]` segments at exact `::`
-/// separators. Empty or leading/trailing separators are rejected.
-fn split_segments(tokens: &[String]) -> Result<Vec<Vec<String>>> {
-	if tokens.is_empty() {
-		bail!("{}", t!("do-no-actions"));
-	}
-	let mut segments: Vec<Vec<String>> = Vec::new();
-	let mut current: Vec<String> = Vec::new();
-	for token in tokens {
-		if token == "::" {
-			if current.is_empty() {
-				bail!("{}", t!("do-empty-action"));
-			}
-			segments.push(std::mem::take(&mut current));
-		} else {
-			current.push(token.clone());
-		}
-	}
-	if current.is_empty() {
-		bail!("{}", t!("do-empty-action"));
-	}
-	segments.push(current);
-	Ok(segments)
-}
-
-/// Parses one action segment using the same clap definition as a standalone
-/// subcommand so every per-action flag/conflict behaves identically.
-fn parse_segment(segment: &[String]) -> Result<Commands> {
-	let name = segment.first().context("empty action segment")?;
-	let mut argv = Vec::with_capacity(segment.len() + 1);
-	argv.push("dot".to_string());
-	argv.extend(segment.iter().cloned());
-	let parsed = DotParser::try_parse_from(argv.iter().map(String::as_str)).map_err(|err| {
-		anyhow!("{}", err.render().to_string().trim_end())
-	})?;
-	let Some(command) = parsed.command else {
-		bail!("{}", t!("do-unsupported-action", "action" => name.as_str()));
-	};
-	if matches!(command, Commands::Do(_)) {
-		bail!("{}", t!("do-unsupported-action", "action" => name.as_str()));
-	}
-	Ok(command)
-}
-
-fn is_supported(command: &Commands) -> bool {
-	matches!(
-		command,
-		Commands::Update(_)
-			| Commands::Install(_)
-			| Commands::Remove(_)
-			| Commands::Purge(_)
-			| Commands::Upgrade(_)
-			| Commands::FullUpgrade(_)
-			| Commands::SafeUpgrade(_)
-			| Commands::AutoRemove(_)
-			| Commands::AutoPurge(_)
-	)
-}
 
 fn transaction_of(command: &Commands) -> Option<&TransactionFlags> {
 	match command {
@@ -137,6 +74,7 @@ fn action_spec(command: &Commands, global: &TransactionFlags) -> Result<ActionSp
 		Commands::SafeUpgrade(_) => (ActionKind::UpgradeSafe, Vec::new()),
 		Commands::AutoRemove(_) => (ActionKind::AutoRemove, Vec::new()),
 		Commands::AutoPurge(_) => (ActionKind::AutoPurge, Vec::new()),
+		Commands::Download(args) => (ActionKind::Download, args.pkg_names.clone()),
 		other => bail!(
 			"{}",
 			t!("do-unsupported-action", "action" => other.name())
@@ -202,6 +140,9 @@ async fn execute_action(
 			crate::summary::commit_with_tracker(cache, config, tracker).await?;
 			*refreshed_cache = None;
 		},
+		Commands::Download(_) => {
+			crate::download::download(config).await?;
+		},
 		other => bail!(
 			"{}",
 			t!("do-unsupported-action", "action" => other.name())
@@ -210,25 +151,26 @@ async fn execute_action(
 	Ok(())
 }
 
-/// Entry point for `dot do`.
-pub async fn do_actions(config: &mut Config, args: &Do) -> Result<()> {
-	let segments = split_segments(&args.tokens)?;
-	let mut commands = Vec::with_capacity(segments.len());
-	let mut specs = Vec::with_capacity(segments.len());
-	for segment in &segments {
-		let command = parse_segment(segment)?;
-		if !is_supported(&command) {
-			bail!(
-				"{}",
-				t!("do-unsupported-action", "action" => segment[0].as_str())
-			);
-		}
-		specs.push(action_spec(&command, &args.transaction)?);
-		commands.push(command);
+/// Executes two or more flat actions in order on top of a base configuration
+/// that already loaded the global options from before the first action.
+pub async fn run_actions(
+	config: &mut Config,
+	global: &crate::cli::DotParser,
+	actions: Vec<MultiAction>,
+) -> Result<()> {
+	let global_tx = &global.transaction;
+	let mut prepared = Vec::with_capacity(actions.len());
+	let mut specs = Vec::with_capacity(actions.len());
+	for action in actions {
+		let name = action.command.name();
+		let mut action_config = config.action_config(name, &action.cli, &action.command)?;
+		let _setup = CommandSetup::new(&action.command, &mut action_config);
+		specs.push(action_spec(&action.command, global_tx)?);
+		prepared.push((action.command, action_config));
 	}
 
 	let plan = plan_actions(&specs);
-	let mut tracker = StepTracker::new(plan.step_plan);
+	let mut tracker = StepTracker::new(plan.step_plan.clone());
 	tracker.set_defer_done(true);
 	let mut refreshed_cache: Option<rust_apt::Cache> = None;
 
@@ -242,7 +184,7 @@ pub async fn do_actions(config: &mut Config, args: &Do) -> Result<()> {
 		refreshed_cache = Some(cache);
 	}
 
-	for (index, command) in commands.iter().enumerate() {
+	for (index, (command, action_config)) in prepared.iter_mut().enumerate() {
 		if matches!(command, Commands::Update(_))
 			&& !plan
 				.planned_steps
@@ -253,10 +195,7 @@ pub async fn do_actions(config: &mut Config, args: &Do) -> Result<()> {
 			// another explicit Update action in this composite command.
 			continue;
 		}
-		let name = command.name();
-		let mut action_config = config.action_config(name, command)?;
-		let _setup = CommandSetup::new(command, &mut action_config);
-		execute_action(command, &mut action_config, &mut tracker, &mut refreshed_cache).await?;
+		execute_action(command, action_config, &mut tracker, &mut refreshed_cache).await?;
 		// A no-op action (nothing selected / already up to date) returns before
 		// advancing all of its planned steps. Skip its remaining non-Done steps
 		// so the next action keeps correct numbering and content.
@@ -282,120 +221,76 @@ pub async fn do_actions(config: &mut Config, args: &Do) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+	use std::ffi::OsString;
+
 	use super::*;
-	use crate::cli::flags::TransactionFlags;
+	use crate::cli::invoke::parse_invocation_from;
+	use crate::cli::Invocation;
 
-	fn tokens(items: &[&str]) -> Vec<String> {
-		items.iter().map(|item| (*item).to_string()).collect()
+	fn args(items: &[&str]) -> Vec<OsString> {
+		items.iter().map(OsString::from).collect()
+	}
+
+	fn multi_specs(items: &[&str]) -> (Vec<ActionSpec>, Vec<ActionOptions>) {
+		let invocation = parse_invocation_from(args(items)).unwrap();
+		let Invocation::Multi { global, actions, .. } = invocation else {
+			panic!("expected multi invocation");
+		};
+		let specs = actions
+			.iter()
+			.map(|action| action_spec(&action.command, &global.transaction).unwrap())
+			.collect::<Vec<_>>();
+		let options = specs.iter().map(|spec| spec.options.clone()).collect();
+		(specs, options)
 	}
 
 	#[test]
-	fn splits_segments_at_exact_double_colon_and_rejects_empty_ones() {
-		let segments = split_segments(&tokens(&[
-			"update",
-			"::",
+	fn flat_arguments_are_attributed_to_the_right_action() {
+		let (specs, options) = multi_specs(&[
 			"install",
-			"--only-upgrade",
-			"ripgrep",
-			"::",
+			"--no-recommends",
+			"pkgA",
 			"remove",
 			"--purge",
-			"nano",
-		]))
-		.unwrap();
-		assert_eq!(segments.len(), 3);
-		assert_eq!(segments[1], tokens(&["install", "--only-upgrade", "ripgrep"]));
-		for bad in [
-			tokens(&[]),
-			tokens(&["::", "update"]),
-			tokens(&["update", "::"]),
-			tokens(&["update", "::", "::", "remove"]),
-		] {
-			assert!(split_segments(&bad).is_err(), "{bad:?}");
-		}
+			"pkgB",
+		]);
+		assert_eq!(specs.len(), 2);
+		assert_eq!(specs[0].kind, ActionKind::Install);
+		assert_eq!(specs[0].packages, vec!["pkgA"]);
+		assert_eq!(specs[1].kind, ActionKind::Remove);
+		assert_eq!(specs[1].packages, vec!["pkgB"]);
+		assert!(options[1].purge);
 	}
 
 	#[test]
-	fn parses_each_action_with_its_own_flags_and_global_options() {
-		let parsed = DotParser::try_parse_from(tokens(&[
-			"dot",
-			"do",
-			"--assume-yes",
-			"update",
-			"::",
-			"install",
-			"--only-upgrade",
-			"ripgrep",
-			"::",
-			"remove",
-			"--purge",
-			"nano",
-		]))
-		.unwrap();
-		let Some(Commands::Do(args)) = parsed.command else {
-			panic!("expected do command");
-		};
-		assert!(args.transaction.assume_yes);
-		assert_eq!(args.tokens[0], "update");
-		let segments = split_segments(&args.tokens).unwrap();
-		let first = parse_segment(&segments[0]).unwrap();
-		let second = parse_segment(&segments[1]).unwrap();
-		let third = parse_segment(&segments[2]).unwrap();
-		let Commands::Install(install) = second else { panic!("install") };
-		assert!(install.only_upgrade);
-		assert_eq!(install.pkg_names, tokens(&["ripgrep"]));
-		let Commands::Remove(remove) = third else { panic!("remove") };
-		assert!(remove.transaction.purge);
-		assert_eq!(remove.pkg_names, tokens(&["nano"]));
-		let spec = action_spec(&first, &args.transaction).unwrap();
-		assert_eq!(spec.kind, ActionKind::Update);
-	}
-
-	#[test]
-	fn root_global_flags_before_first_action_are_still_parsed() {
-		let parsed = DotParser::try_parse_from(tokens(&[
-			"dot",
-			"do",
-			"--no-color",
-			"--no-tui",
-			"update",
-			"::",
-			"install",
-			"ripgrep",
-		]))
-		.unwrap();
-		assert!(parsed.no_color);
-		assert!(parsed.no_tui);
-		let Some(Commands::Do(args)) = parsed.command else {
-			panic!("expected do command");
-		};
-		assert_eq!(args.tokens[0], "update");
-	}
-
-	#[test]
-	fn action_segment_flags_override_global_transaction_flags() {
-		let parsed = DotParser::try_parse_from(tokens(&[
-			"dot",
-			"do",
+	fn global_prefix_flags_and_action_overrides_are_applied() {
+		let invocation = parse_invocation_from(args(&[
 			"--update",
 			"--assume-yes",
+			"--download-only",
 			"install",
-			"::",
+			"ripgrep",
 			"upgrade",
 			"--no-update",
 			"--assume-no",
 		]))
 		.unwrap();
-		let Some(Commands::Do(args)) = parsed.command else { panic!("do") };
-		let segments = split_segments(&args.tokens).unwrap();
-		let upgrade = parse_segment(&segments[1]).unwrap();
-		let spec = action_spec(&upgrade, &args.transaction).unwrap();
-		assert_eq!(spec.options.update, Some(false));
-		assert_eq!(spec.options.assume_yes, Some(false));
-		assert_eq!(spec.options.download_only, args.transaction.download_only);
+		let Invocation::Multi { global, actions, .. } = invocation else {
+			panic!("expected multi invocation");
+		};
+		let install = action_spec(&actions[0].command, &global.transaction).unwrap();
+		let upgrade = action_spec(&actions[1].command, &global.transaction).unwrap();
+		assert_eq!(install.options.update, Some(true));
+		assert_eq!(install.options.assume_yes, Some(true));
+		assert!(install.options.download_only);
+		assert_eq!(upgrade.options.update, Some(false));
+		assert_eq!(upgrade.options.assume_yes, Some(false));
+		assert!(upgrade.options.download_only);
 
 		let base = Config::default();
-		let action = base.action_config("upgrade", &upgrade).unwrap();
+		let action = base
+			.action_config("upgrade", &actions[1].cli, &actions[1].command)
+			.unwrap();
 		assert!(action.get_bool(keys::NO_UPDATE, false));
 		assert!(!action.get_bool(keys::UPDATE, false));
 		assert!(action.get_bool(keys::ASSUME_NO, false));
@@ -403,42 +298,48 @@ mod tests {
 	}
 
 	#[test]
-	fn unsupported_actions_are_rejected_but_supported_aliases_work() {
-		let parsed = DotParser::try_parse_from(tokens(&["dot", "do", "list"]))
-			.map(|p| p.command.unwrap())
-			.unwrap();
-		assert!(!is_supported(&parsed));
-		let alias = parse_segment(&tokens(&["dist-upgrade"])).unwrap();
-		assert!(matches!(alias, Commands::FullUpgrade(_)));
+	fn aliases_and_download_are_supported_actions() {
+		let invocation =
+			parse_invocation_from(args(&["install", "pkgA", "dist-upgrade", "uninstall", "pkgB"]))
+				.unwrap();
+		let Invocation::Multi { global, actions, .. } = invocation else {
+			panic!("expected multi");
+		};
+		assert_eq!(actions.len(), 3);
+		assert!(matches!(actions[1].command, Commands::FullUpgrade(_)));
 		assert_eq!(
-			action_spec(&alias, &TransactionFlags::default()).unwrap().kind,
+			action_spec(&actions[1].command, &global.transaction).unwrap().kind,
 			ActionKind::UpgradeFull
 		);
+		assert!(matches!(actions[2].command, Commands::Remove(_)));
+
+		let download = parse_invocation_from(args(&[
+			"download",
+			"pkgA",
+			"download",
+			"pkgB",
+		]))
+		.unwrap();
+		let Invocation::Multi { global, actions, .. } = download else {
+			panic!("expected multi");
+		};
+		let specs = actions
+			.iter()
+			.map(|action| action_spec(&action.command, &global.transaction).unwrap())
+			.collect::<Vec<_>>();
+		let plan = plan_actions(&specs);
+		assert!(plan.planned_steps.is_empty());
 	}
 
 	#[test]
 	fn print_uris_and_download_only_boundaries_are_planned() {
-		let parsed = DotParser::try_parse_from(tokens(&[
-			"dot",
-			"do",
+		let (specs, _) = multi_specs(&[
 			"upgrade",
 			"--print-uris",
-			"::",
 			"install",
 			"--download-only",
 			"ripgrep",
-		]))
-		.unwrap();
-		let Some(Commands::Do(args)) = parsed.command else { panic!("do") };
-		let segments = split_segments(&args.tokens).unwrap();
-		let commands = segments
-			.iter()
-			.map(|segment| parse_segment(segment).unwrap())
-			.collect::<Vec<_>>();
-		let specs = commands
-			.iter()
-			.map(|command| action_spec(command, &args.transaction).unwrap())
-			.collect::<Vec<_>>();
+		]);
 		let plan = plan_actions(&specs);
 		assert!(plan.implicit_update);
 		assert_eq!(

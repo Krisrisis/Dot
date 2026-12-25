@@ -78,25 +78,32 @@ impl Config {
 	) -> Result<()> {
 		self.command = name.to_string();
 		self.apply_global_args(cli);
+		self.apply_transaction_flags(&cli.transaction);
+		let before_command = self.overrides.clone();
 		self.apply_command_args(command);
+		Self::clear_overridden_pairs(&mut self.overrides, &before_command);
 		self.apply_overrides()?;
 		self.apply_log_level();
 		Ok(())
 	}
 
-	/// Builds an independent configuration for one `dot do` action segment:
-	/// global overrides are inherited, action-segment flags overlay them, and
-	/// conflicting paired flags from the global level are cleared when the
-	/// action explicitly selects the opposite side.
-	pub(crate) fn action_config(&self, name: &str, command: &Commands) -> Result<Self> {
-		let base_overrides = self.overrides.clone();
-		let mut cfg = Self {
-			file: self.file.clone(),
-			overrides: base_overrides.clone(),
-			apt: AptConfig::new(),
-			command: name.to_string(),
-		};
-		cfg.apply_command_args(command);
+	/// Loads global options placed before the first flat action. Action
+	/// segments are loaded on top of this base via `action_config`.
+	pub(crate) fn load_global(&mut self, cli: &DotParser, command: &str) -> Result<()> {
+		self.command = command.to_string();
+		self.apply_global_args(cli);
+		self.apply_transaction_flags(&cli.transaction);
+		self.apply_overrides()?;
+		self.apply_log_level();
+		Ok(())
+	}
+
+	/// Clears the opposite side of paired boolean flags when the action
+	/// segment explicitly set one side on top of global options.
+	fn clear_overridden_pairs(
+		current: &mut HashMap<String, OptType>,
+		before: &HashMap<String, OptType>,
+	) {
 		const PAIRS: [(&str, &str); 7] = [
 			(keys::ASSUME_YES, keys::ASSUME_NO),
 			(keys::UPDATE, keys::NO_UPDATE),
@@ -107,14 +114,37 @@ impl Config {
 			(keys::FULL, "no_full"),
 		];
 		for (positive, negative) in PAIRS {
-			let pos_changed = cfg.overrides.get(positive) != base_overrides.get(positive);
-			let neg_changed = cfg.overrides.get(negative) != base_overrides.get(negative);
+			let pos_changed = current.get(positive) != before.get(positive);
+			let neg_changed = current.get(negative) != before.get(negative);
 			if pos_changed && !neg_changed {
-				cfg.overrides.remove(negative);
+				current.remove(negative);
 			} else if neg_changed && !pos_changed {
-				cfg.overrides.remove(positive);
+				current.remove(positive);
 			}
 		}
+	}
+
+	/// Builds an independent configuration for one flat action segment:
+	/// global overrides are inherited, segment-level options and action flags
+	/// overlay them, and conflicting paired flags from the global level are
+	/// cleared when the action explicitly selects the opposite side.
+	pub(crate) fn action_config(
+		&self,
+		name: &str,
+		cli: &DotParser,
+		command: &Commands,
+	) -> Result<Self> {
+		let base_overrides = self.overrides.clone();
+		let mut cfg = Self {
+			file: self.file.clone(),
+			overrides: base_overrides,
+			apt: AptConfig::new(),
+			command: name.to_string(),
+		};
+		cfg.apply_global_args(cli);
+		let before_command = cfg.overrides.clone();
+		cfg.apply_command_args(command);
+		Self::clear_overridden_pairs(&mut cfg.overrides, &before_command);
 		cfg.apply_overrides()?;
 		cfg.apply_log_level();
 		Ok(cfg)
@@ -286,9 +316,6 @@ impl Config {
 				self.set_cli_bool("help", args.help);
 				self.set_cli_bool(keys::UPDATE, args.update);
 				self.set_cli_bool(keys::NO_UPDATE, args.no_update);
-			},
-			Commands::Do(args) => {
-				self.apply_transaction_flags(&args.transaction);
 			},
 		}
 	}

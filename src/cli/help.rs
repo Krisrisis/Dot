@@ -38,6 +38,14 @@ pub fn help_command() -> clap::Command {
 		.styles(styles)
 		.term_width(width.max(1))
 		.max_term_width(width.max(1))
+		.after_help(
+			"Multi-action:\n  \
+			 dot [OPTIONS] <action> [args...] [<action> [args...]]...\n\n  \
+			 Global options go before the first action. A known action name starts the next action; use './name' (dot install ./remove) or '--' (dot install -- remove) when a package name matches an action name.\n\n  \
+			 Examples:\n    \
+			 dot install pkgA remove pkgB\n    \
+			 dot install --no-recommends pkgA remove --purge pkgB",
+		)
 		.help_template(format!(
 			"{title}\n\n{{usage-heading}} {{usage}}\n\n{{all-args}}{{after-help}}"
 		))

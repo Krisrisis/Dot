@@ -11,8 +11,8 @@ define_modules!(
 	show, policy, update, upgrade, history, fetch, clean, list, tree, backend
 );
 
-mod do_actions;
-pub use do_actions::do_actions;
+mod multi;
+pub use multi::run_actions;
 pub(crate) use tree::transaction_dependency_lines;
 pub(crate) use update::{report_upgradable, run_update};
 

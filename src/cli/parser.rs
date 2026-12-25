@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use clap::{ColorChoice, Parser};
 
 use super::commands::Commands;
+use super::flags::TransactionFlags;
 
 #[derive(Parser, Debug)]
 #[clap(name = "dot")]
@@ -49,6 +50,9 @@ pub struct DotParser {
 	#[clap(global = true, long, action, conflicts_with = "color")]
 	pub no_color: bool,
 
+	#[clap(flatten)]
+	pub transaction: TransactionFlags,
+
 	#[clap(subcommand)]
 	pub command: Option<Commands>,
 }
@@ -59,7 +63,7 @@ mod tests {
 
 	use super::*;
 	use crate::cli::commands::{HistoryCommand, HistorySelector};
-	use crate::cli::help_command;
+	use crate::cli::help::help_command;
 	use crate::render::test_support::assert_snapshot;
 
 	#[test]
@@ -118,14 +122,18 @@ mod tests {
 	}
 
 	#[test]
-	fn download_only_owns_short_d() {
+	fn download_only_owns_short_d_at_action_and_global_levels() {
 		let parsed = DotParser::try_parse_from(["dot", "install", "-d", "demo"]).unwrap();
 		let Some(Commands::Install(args)) = parsed.command else {
 			panic!("expected install command");
 		};
-
 		assert!(args.transaction.download_only);
-		assert!(DotParser::try_parse_from(["dot", "-d", "install", "demo"]).is_err());
+		assert!(!parsed.transaction.download_only);
+
+		let parsed = DotParser::try_parse_from(["dot", "-d", "install", "demo"]).unwrap();
+		assert!(parsed.transaction.download_only);
+		assert!(matches!(parsed.command, Some(Commands::Install(_))));
+
 		assert!(DotParser::try_parse_from(["dot", "--debug", "install", "demo"]).is_ok());
 	}
 

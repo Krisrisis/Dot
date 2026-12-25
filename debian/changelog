@@ -1,3 +1,24 @@
+dot (0.20.6) unstable; urgency=medium
+
+  * Replace the `dot do ... :: ...` wrapper syntax with flat multi-action
+    commands: list actions directly, for example
+    `dot install pkgA remove pkgB` or
+    `dot install --no-recommends pkgA remove --purge pkgB`. A known action
+    name starts the next action; global options go before the first action and
+    per-action options override them.
+  * Add disambiguation for package names that collide with action names:
+    prefix the token with `./` (e.g. `dot install ./remove`) or use `--`
+    (e.g. `dot install -- remove`). Aliases such as `dist-upgrade` and
+    `uninstall` remain recognized.
+  * Keep the multi-action execution guarantees: action order, a single leading
+    Update, one final Done, download-only/print-uris boundaries, no-op step
+    skipping, fail-fast behaviour with completed output preserved, and
+    refreshed cache reuse. `download` can also participate in a flat command.
+  * Remove the `dot do` subcommand and `::` separator logic; update help,
+    README and localized messages for the new syntax.
+
+ -- Blake Lee <blake@volian.org>  Thu, 24 Dec 2026 12:00:00 +0800
+
 dot (0.20.5) unstable; urgency=medium
 
   * Add the `dot do` multi-action executor: `dot do [GLOBAL-OPTS] <action>

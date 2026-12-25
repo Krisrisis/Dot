@@ -9,8 +9,7 @@ pub(crate) mod solver;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use clap::parser::ValueSource;
-use clap::{ColorChoice, FromArgMatches};
+use clap::ColorChoice;
 pub use color::Theme;
 pub use configuration::Config;
 pub use logger::Level;
@@ -155,10 +154,9 @@ fn print_history_notice(notice: &paths::HistoryNotice, debug: bool) {
 
 /// Parse CLI, resolve the config path, and load it. Built-in defaults are used
 /// only when the default configuration file does not exist.
-pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
-	let command = crate::cli::help_command();
-	let args = match command.clone().try_get_matches() {
-		Ok(args) => args,
+pub fn bootstrap() -> Result<(crate::cli::Invocation, Config)> {
+	let invocation = match crate::cli::parse_invocation() {
+		Ok(invocation) => invocation,
 		Err(err) => {
 			use clap::error::ErrorKind;
 			if matches!(
@@ -187,7 +185,7 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 			err.exit();
 		},
 	};
-	let derived = crate::cli::DotParser::from_arg_matches(&args)?;
+	let derived = invocation.primary_cli();
 
 	let (mut config, legacy_config) = load_config_from_paths(
 		derived.config.as_deref(),
@@ -230,15 +228,15 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 		}
 	}
 
-	if args.value_source("color") == Some(ValueSource::CommandLine) {
+	if invocation.color_from_cli() {
 		config.set_color_switch(derived.color.into());
 	}
 
-	// `dot` without a subcommand prints the startup banner. Do not touch
-	// history storage or migrate legacy files in that case.
-	if derived.command.is_none() {
+	// `dot` without an action prints the startup banner. Do not touch history
+	// storage or migrate legacy files in that case.
+	if !invocation.has_actions() {
 		config.set_history_dir(paths::DEFAULT_HISTORY_DIR.to_string());
-		return Ok((derived, config));
+		return Ok((invocation, config));
 	}
 
 	let dot_env = std::env::var("DOT_HISTORY_DIR").ok();
@@ -259,7 +257,7 @@ pub fn bootstrap() -> Result<(crate::cli::DotParser, Config)> {
 		print_history_notice(notice, derived.debug);
 	}
 
-	Ok((derived, config))
+	Ok((invocation, config))
 }
 
 #[cfg(test)]

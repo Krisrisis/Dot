@@ -67,7 +67,12 @@ pub struct InstallFlags {
 	pub install_recommends: bool,
 
 	/// Do NOT install recommended packages.
-	#[clap(long, action, conflicts_with = "install_recommends")]
+	#[clap(
+		long,
+		alias = "no-recommends",
+		action,
+		conflicts_with = "install_recommends"
+	)]
 	pub no_install_recommends: bool,
 
 	/// Install suggested packages.

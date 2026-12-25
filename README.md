@@ -1,19 +1,19 @@
 # dot（小不点）
 
-> 面向 Debian / Ubuntu 系发行版的独立包管理器，兼容现有软件包与仓库格式，提供更清晰、更快速、更可追溯的包管理体验。
+> 面向 Debian / Ubuntu 系发行版的包管理器，兼容现有软件包与仓库格式，提供更清晰、更快速、更可追溯的包管理体验。
 
-**dot**（中文名“小不点”）是一个使用 Rust 编写的独立包管理器，面向 Debian / Ubuntu 系发行版。它兼容 Debian 软件包与仓库格式，继续以系统可识别的 dpkg 格式读写包状态库，并在保持与现有系统工具链互操作的同时，让包操作在提交更改前更易于检查；Rust 实现还提供结构化的命令解析器、类型化配置、便于 JSON 处理的模型，以及面向高信息量工作流的终端 UI。
+**dot**（中文名“小不点”）是一个使用 Rust 编写的包管理器，面向 Debian / Ubuntu 系发行版。它兼容 Debian 软件包与仓库格式，继续以系统可识别的 dpkg 格式读写包状态库，并在保持与现有系统工具链互操作的同时，让包操作在提交更改前更易于检查；Rust 实现还提供结构化的命令解析器、类型化配置、便于 JSON 处理的模型，以及面向高信息量工作流的终端 UI。
 
 ## 项目状态
 
-dot 源自 [Nala](https://gitlab.com/volian/nala)（GPL-3.0）的 Rust 实现，并持续演进为独立的包管理工具；活跃的应用代码位于 `src/`。原始 Python 实现及其 Poetry 元数据、旧翻译文件、RST 文档与截图归档在上游 [Nala 仓库](https://gitlab.com/volian/nala)，不属于本公开源码树。
+dot 源自 [Nala](https://gitlab.com/volian/nala)（GPL-3.0）的 Rust 实现，并持续演进为包管理工具；活跃的应用代码位于 `src/`。原始 Python 实现及其 Poetry 元数据、旧翻译文件、RST 文档与截图归档在上游 [Nala 仓库](https://gitlab.com/volian/nala)，不属于本公开源码树。
 
 ## 特性
 
 - 包发现命令：`list`、`search`、`show`、`policy`
 - 依赖图分析：`dot tree <pkg>` 递归分析依赖图，展示安装状态、建议项、循环依赖与树统计；install/upgrade/remove 等事务步骤也包含依赖分析步骤
 - 事务命令：`install`、`remove`、`purge`、`autoremove`、`autopurge`、`update`、`upgrade`
-- 多动作命令：`dot do [全局选项] <动作> [动作参数...] [:: <动作> ...]` 顺序执行多个动作，每个动作保留自己的参数；更新只在开头执行一次，任一步失败即停止并保留已完成步骤输出
+- 多动作命令：平铺写法 `dot [全局选项] <动作> [动作参数...] [<动作> [动作参数...]]...` 顺序执行多个动作，遇到下一个已知动作名即切分，每个动作保留自己的参数；更新只在开头执行一次，任一步失败即停止并保留已完成步骤输出。包名与动作名冲突时可用 `./包名` 或 `--` 转义（见下文）
 - 普通、安全与完整升级模式（`upgrade`、`safe-upgrade`、`full-upgrade`）
 - 支持使用 glob 包名模式排除升级项
 - 本地 `.deb` 安装与直接 URL 包获取
@@ -47,8 +47,11 @@ dot install ripgrep
 dot install --only-upgrade ripgrep
 dot remove ripgrep
 dot autoremove
-dot do update :: install --only-upgrade ripgrep :: remove --purge nano
+dot install pkgA remove pkgB
+dot update install --only-upgrade ripgrep remove --purge nano
 ```
+
+多动作命令按顺序执行，全局选项（如 `--assume-yes`、`--update`、`--color`）放在首个动作名之前，动作段内选项覆盖该动作的全局设置。已知动作名为 `install`、`remove`（别名 `uninstall`）、`purge`、`upgrade`、`full-upgrade`（别名 `dist-upgrade`）、`safe-upgrade`、`autoremove`、`autopurge`、`update` 与 `download`；其后的参数归属当前动作，直到遇到下一个已知动作名。若软件包名恰好与动作名相同，可写成 `./remove`（如 `dot install ./remove`），或在当前动作内用 `--` 让其后的参数全部按字面处理（如 `dot install -- remove`）。
 
 `install --only-upgrade` 会跳过未安装的请求包；升级所需的新依赖仍可被安装。
 

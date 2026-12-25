@@ -1,3 +1,15 @@
+dot (0.20.6) unstable; urgency=medium
+
+  Multi-action commands now use a flat syntax without a wrapper or separator:
+  `dot install pkgA remove pkgB` or
+  `dot update install --only-upgrade ripgrep remove --purge nano`.
+  Global options go before the first action. A token matching a known action
+  name starts the next action; to install a package whose name matches an
+  action, write `./remove` or put `--` before it (`dot install -- remove`).
+  The old `dot do ... :: ...` form has been removed.
+
+ -- Blake Lee <blake@volian.org>  Thu, 24 Dec 2026 12:00:00 +0800
+
 dot (0.20.5) unstable; urgency=medium
 
   `dot do` runs multiple actions in one command:
